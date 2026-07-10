@@ -318,6 +318,36 @@ in
       };
   };
 
+  # This is because I get random GPU crashes fresh after booting
+  # if the GPU is still cold
+  systemd.services.gpu-warmup = {
+    description = "Warm up GPU 0 after boot";
+
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "systemd-udev-settle.service"
+    ];
+
+
+    serviceConfig = {
+      Type = "oneshot";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+    };
+
+    script = ''
+      sleep 15
+
+      echo "Starting GPU warmup..."
+      ${pkgs.stress-ng}/bin/stress-ng \
+        --gpu 0 \
+        --timeout 60 \
+        --metrics-brief
+
+      echo "GPU warmup complete."
+    '';
+  };
+
   # This is a Hello world systemd service written in bash
   #systemd.services.pointless = {
   #  serviceConfig = {
