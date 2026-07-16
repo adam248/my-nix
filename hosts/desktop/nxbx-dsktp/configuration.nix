@@ -24,8 +24,7 @@ let
 
     authenticator
     beyond-all-reason
-    claude-code
-    code-cursor
+    claude-code code-cursor pi-coding-agent
     #comma
     decent-sampler # My very first nixpkgs contrib! Yay!
     discord
