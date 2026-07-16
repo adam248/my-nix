@@ -222,6 +222,19 @@ in
 
   services = {
 
+    # PXE netboot for other machines on the LAN (ProxyDHCP alongside the
+    # existing router DHCP). Pixiecore serves a kernel/initrd or a quick
+    # preset — not raw .iso files. `xyz` boots netboot.xyz, which offers a
+    # menu of many installers (including NixOS). To boot a specific local
+    # ISO from /data/Downloads, use mode = "boot" with that ISO's kernel +
+    # initrd (and serve the squashfs separately), or API mode + iPXE sanboot.
+    pixiecore = {
+      enable = true;
+      openFirewall = true;
+      dhcpNoBind = true; # do not bind :67; work with router DHCP
+      mode = "quick";
+      quick = "xyz"; # default quick preset
+    };
 
     ollama = {
       enable = true;
