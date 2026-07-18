@@ -34,6 +34,7 @@ let
     #ledger-live-desktop
     #muse-sounds-manager
     onlyoffice-desktopeditors
+    osu-lazer
     #openai-whisper # maybe building openblas which takes a long time to compile
     qbittorrent
     qpwgraph
