@@ -51,6 +51,7 @@ in
 
   imports = [ 
       ./hardware-configuration.nix # Include the results of the hardware scan.
+      ./pxe-netboot.nix # PXE/iPXE + local NixOS netboot installer (enp74s0 clients)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
 
@@ -190,7 +191,28 @@ in
   hardware.enableAllFirmware = true;
 
   networking.hostName = "nxbx-dsktp"; # Define your hostname.
-  networking.networkmanager.enable = true; 
+  networking.networkmanager.enable = true;
+  # Share internet from wlp73s0 (or any uplink) to a device plugged into enp74s0.
+  # NM shared mode assigns 10.42.0.1/24, runs DHCP/DNS, and NATs outbound.
+  # PXE/TFTP/HTTP for that link lives in ./pxe-netboot.nix.
+  networking.networkmanager.ensureProfiles.profiles."shared-enp74s0" = {
+    connection = {
+      id = "shared-enp74s0";
+      type = "ethernet";
+      interface-name = "enp74s0";
+      autoconnect = "true";
+      # Beat NM's auto-created "Wired connection 1" (client DHCP).
+      autoconnect-priority = "100";
+    };
+    ethernet = { };
+    ipv4.method = "shared";
+    ipv6.method = "ignore";
+  };
+  networking.nat = {
+    enable = true;
+    externalInterface = "wlp73s0";
+    internalInterfaces = [ "enp74s0" ];
+  };
   networking.nameservers = [ "192.168.0.3" ];
   networking.hosts = {
     "192.168.0.1" = [ "router.home" ];
@@ -202,7 +224,6 @@ in
         "adguard.nyx.home"
       ];
   };
-
   # enable VPN service (currently I have a NordVPN subscription)
   #myypo.services.custom.nordvpn.enable = false;
   # settings recommended in nordvpn.nix derivation
@@ -220,20 +241,6 @@ in
   };
 
   services = {
-
-    # PXE netboot for other machines on the LAN (ProxyDHCP alongside the
-    # existing router DHCP). Pixiecore serves a kernel/initrd or a quick
-    # preset — not raw .iso files. `xyz` boots netboot.xyz, which offers a
-    # menu of many installers (including NixOS). To boot a specific local
-    # ISO from /data/Downloads, use mode = "boot" with that ISO's kernel +
-    # initrd (and serve the squashfs separately), or API mode + iPXE sanboot.
-    pixiecore = {
-      enable = true;
-      openFirewall = true;
-      dhcpNoBind = true; # do not bind :67; work with router DHCP
-      mode = "quick";
-      quick = "xyz"; # default quick preset
-    };
 
     ollama = {
       enable = true;
@@ -771,14 +778,19 @@ in
 
 
   # Open ports in the firewall.
-  networking.firewall.allowedTCPPorts = [ 
-    443   # NordVPN service
-    1234  # for testing dev web sites
-    57621 # spotify local discovery
-  ];
-  networking.firewall.allowedUDPPorts = [ 
-    1194  # NordVPN service
-  ];
+  networking.firewall = {
+    # Shared ethernet to the PXE laptop (DHCP/DNS/TFTP/HTTP from that link).
+    trustedInterfaces = [ "enp74s0" ];
+    # PXE ports (53/67/69/80) are opened in ./pxe-netboot.nix.
+    allowedUDPPorts = [
+      1194  # NordVPN service
+    ];
+    allowedTCPPorts = [
+      443   # NordVPN service
+      1234  # for testing dev web sites
+      57621 # spotify local discovery
+    ];
+  };
   # Or disable the firewall altogether.
   # networking.firewall.enable = false;
 
