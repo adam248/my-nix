@@ -460,7 +460,7 @@ in
               plugin = nvim-lspconfig;
               config = ''
                   lua << EOF
-                  require('lspconfig').rust_analyzer.setup{}
+                  vim.lsp.enable('rust_analyzer')
                   EOF
               '';
           }
