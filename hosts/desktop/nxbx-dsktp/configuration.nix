@@ -53,7 +53,7 @@ in
 
   imports = [ 
       ./hardware-configuration.nix # Include the results of the hardware scan.
-      ./pxe-netboot.nix # PXE/iPXE + local NixOS netboot installer (enp74s0 clients)
+      #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
 
@@ -196,7 +196,7 @@ in
   networking.networkmanager.enable = true;
   # Share internet from wlp73s0 (or any uplink) to a device plugged into enp74s0.
   # NM shared mode assigns 10.42.0.1/24, runs DHCP/DNS, and NATs outbound.
-  # PXE/TFTP/HTTP for that link lives in ./pxe-netboot.nix.
+  # PXE/TFTP/HTTP was in ./pxe-netboot.nix (currently disabled).
   networking.networkmanager.ensureProfiles.profiles."shared-enp74s0" = {
     connection = {
       id = "shared-enp74s0";
@@ -783,7 +783,7 @@ in
   networking.firewall = {
     # Shared ethernet to the PXE laptop (DHCP/DNS/TFTP/HTTP from that link).
     trustedInterfaces = [ "enp74s0" ];
-    # PXE ports (53/67/69/80) are opened in ./pxe-netboot.nix.
+    # PXE ports (53/67/69/80) were opened in ./pxe-netboot.nix (currently disabled).
     allowedUDPPorts = [
       1194  # NordVPN service
     ];
