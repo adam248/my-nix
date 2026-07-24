@@ -30,6 +30,7 @@ let
     discord
     gpu-screen-recorder
     gpu-screen-recorder-gtk
+    harper # grammerly killer - local hosted rules based english language server
     #i2pd
     #ledger-live-desktop
     #muse-sounds-manager
