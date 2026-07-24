@@ -362,7 +362,7 @@ in
       echo "Starting GPU warmup..."
       ${pkgs.stress-ng}/bin/stress-ng \
         --gpu 0 \
-        --timeout 60 \
+        --timeout 300 \
         --metrics-brief
 
       echo "GPU warmup complete."
