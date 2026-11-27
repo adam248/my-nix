@@ -13,7 +13,11 @@ let
     #davinci-resolve
     #freecad
     #google-chrome
-    #kicad
+    kicad
+    # ltspice # TEMP: broken on current unstable — MSI hash mismatch (vendor reupload)
+    #   specified sha256-IQxrgX5kcwhBGWlSzWj9HmkMlzwCou+EsE8k92qU9EY=
+    #   got        sha256-8iFj8VQg5DotXGZEDgOO8DGp8BmhgfOWuV7c717rw1c=
+    ngspice # another circuit sim
     #libsForQt5.kwalletmanager
     #musescore # trying out the flatpak # musescore 4
     #pika-backup # simple backup software deduplicated backups
@@ -45,6 +49,7 @@ let
     #webcamoid
     #wireguard-tools
     #wgnord
+    yt-dlp # track unstable — sites break often; 26.05 lags
   ];
 
 in
@@ -180,6 +185,9 @@ in
     };
   in [
     "L+    /opt/rocm   -    -    -     -    ${rocmEnv}"
+    "d /data/backups 0750 adam users -"
+    "d /data/backups/villa 0750 adam users -"
+    "d /mnt/villa-bak 0755 root root -"
   ];
 
   hardware.amdgpu.opencl.enable = true;
@@ -224,6 +232,7 @@ in
         "plex.nyx.home"
         "audiobookshelf.nyx.home"
         "adguard.nyx.home"
+        "frigate.nyx.home"
       ];
   };
   # enable VPN service (currently I have a NordVPN subscription)
@@ -324,6 +333,74 @@ in
 
     lact.enable = true; # GPU Overclocking and extra control
 
+    # Weekly restic backup of /home/adam/villa → /data/backups/villa
+    # Compression: zstd (--compression max). Retention: 8 weekly snapshots.
+    # Schedule: Monday 03:30 (Persistent catches up if the machine was off).
+    # One-time: create the password file before the first run:
+    #   mkdir -p ~/.config/restic
+    #   openssl rand -base64 32 > ~/.config/restic/villa-password
+    #   chmod 600 ~/.config/restic/villa-password
+    # Wrapper on PATH after switch: restic-villa (snapshots/restore/mount).
+    # Manual run: sudo systemctl start restic-backups-villa.service
+    restic.backups.villa = {
+      user = "adam";
+      repository = "/data/backups/villa";
+      passwordFile = "/home/adam/.config/restic/villa-password";
+      paths = [ "/home/adam/villa" ];
+      initialize = true;
+      extraBackupArgs = [ "--compression" "max" ];
+      pruneOpts = [ "--keep-weekly 8" ];
+      timerConfig = {
+        OnCalendar = "Mon *-*-* 03:30:00";
+        Persistent = true;
+      };
+    };
+
+    # On-plug restic backup of /home/adam/villa → USB labeled VILLA-BAK
+    # Stick is ~115G vs ~110G villa — keep only 1 snapshot; /data job is the roomy primary.
+    # Trigger: udev when VILLA-BAK appears (no calendar timer).
+    # Verify: journalctl -u restic-backups-villa-usb -f ; restic-villa-usb snapshots
+    # Manual: sudo systemctl start restic-backups-villa-usb.service
+    restic.backups.villa-usb = {
+      user = "adam";
+      repository = "/mnt/villa-bak/restic";
+      passwordFile = "/home/adam/.config/restic/villa-password";
+      paths = [ "/home/adam/villa" ];
+      initialize = true;
+      # inhibitsSleep needs polkit for User=adam; skip it so plug-triggered runs work
+      inhibitsSleep = false;
+      extraBackupArgs = [ "--compression" "max" ];
+      pruneOpts = [ "--keep-last 1" ];
+      timerConfig = null;
+    };
+
+  };
+
+  # Automount USB villa backup stick (absent at boot is fine)
+  fileSystems."/mnt/villa-bak" = {
+    device = "/dev/disk/by-label/VILLA-BAK";
+    fsType = "ext4";
+    options = [
+      "noauto"
+      "x-systemd.automount"
+      "x-systemd.idle-timeout=600"
+      "nofail"
+    ];
+  };
+
+  # Start USB villa backup when the labeled stick is plugged in
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="block", ENV{ID_FS_LABEL}=="VILLA-BAK", TAG+="systemd", ENV{SYSTEMD_WANTS}+="restic-backups-villa-usb.service"
+  '';
+
+  # Ensure the USB is mounted and writable by adam before restic init/backup.
+  # mkBefore: must run ahead of the module's preStart (restic cat/init as User=adam).
+  systemd.services.restic-backups-villa-usb = {
+    unitConfig.RequiresMountsFor = "/mnt/villa-bak";
+    serviceConfig.ExecStartPre = lib.mkBefore [
+      "+${pkgs.coreutils}/bin/mkdir -p /mnt/villa-bak/restic"
+      "+${pkgs.coreutils}/bin/chown adam:users /mnt/villa-bak /mnt/villa-bak/restic"
+    ];
   };
 
   # Turn On Numlock for all ttys with systemd 
@@ -339,27 +416,52 @@ in
       };
   };
 
-  # This is because I get random GPU crashes fresh after booting
-  # if the GPU is still cold
+  # Warm dGPU after a cold power-on — crashes were happening when the die was still cold.
+  # - restartIfChanged/stopIfChanged = false: nixos-rebuild must NOT restart this oneshot
+  #   (otherwise switch blocks for the full stress-ng timeout).
+  # - RemainAfterExit: once it has run this boot, stay "active" so activation won't start it again.
+  # - Temp gate: skip if dGPU edge is already warm (warm reboot / mid-session).
   systemd.services.gpu-warmup = {
-    description = "Warm up GPU 0 after boot";
+    description = "Warm up dGPU after cold boot";
 
     wantedBy = [ "multi-user.target" ];
-    after = [
-      "systemd-udev-settle.service"
-    ];
+    after = [ "systemd-udev-settle.service" ];
 
+    restartIfChanged = false;
+    stopIfChanged = false;
 
     serviceConfig = {
       Type = "oneshot";
+      RemainAfterExit = true;
       Nice = 19;
       IOSchedulingClass = "idle";
     };
 
     script = ''
+      set -euo pipefail
+
+      # dGPU on this host is DRM card1 (has junction/mem sensors); iGPU is card0
+      # (no awk — systemd service PATH is minimal)
+      temp_file=""
+      for f in /sys/class/drm/card1/device/hwmon/hwmon*/temp1_input; do
+        if [ -r "$f" ]; then
+          temp_file=$f
+          break
+        fi
+      done
+      if [ -n "$temp_file" ]; then
+        temp_c=$(( $(cat "$temp_file") / 1000 ))
+        if [ "$temp_c" -ge 40 ]; then
+          echo "dGPU already warm (''${temp_c}C); skipping warmup"
+          exit 0
+        fi
+        echo "dGPU cold (''${temp_c}C); warming up..."
+      else
+        echo "Could not read dGPU temp at card1; warming up anyway..."
+      fi
+
       sleep 15
 
-      echo "Starting GPU warmup..."
       ${pkgs.stress-ng}/bin/stress-ng \
         --gpu 0 \
         --timeout 300 \
@@ -603,7 +705,7 @@ in
       #units
       #vscode
       xclip # easy copy to clipboard from console
-      yt-dlp
+      # yt-dlp — see unstable-pkgs
 
       # ASIC Design Software - https://www.youtube.com/watch?v=Eu_crbcBdNM
 
