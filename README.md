@@ -7,6 +7,15 @@ If I ever need to build my computer from scratch (again), then I just run
 nixos-install --flake <github-url>
 ```
 
+Agent / project contracts: [`AGENTS.md`](AGENTS.md). Foundations roadmap: [`docs/FOUNDATIONS.md`](docs/FOUNDATIONS.md).
+
+```shell
+nix develop                          # git-bug and formatting tools
+nix develop -c git bug bug status:open   # issue tracker
+```
+
+Active desktop flake: `hosts/desktop/nxbx-dsktp/`.
+
 # TODOs
 
 - [ ] setup a universal calendar/task/event management/backups via home-manager
