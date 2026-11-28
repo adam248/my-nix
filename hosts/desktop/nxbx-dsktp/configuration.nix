@@ -230,6 +230,8 @@ in
         "nyx.home" 
         "cloud.nyx.home"
         "plex.nyx.home"
+        "jellyfin.nyx.home"
+        "emby.nyx.home"
         "audiobookshelf.nyx.home"
         "adguard.nyx.home"
         "frigate.nyx.home"

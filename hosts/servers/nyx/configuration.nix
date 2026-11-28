@@ -161,6 +161,29 @@
       };
     };
 
+    "jellyfin.nyx.home" = {
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8096";
+        proxyWebsockets = true;
+      };
+    };
+
+    "emby.nyx.home" = {
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        # Emby container publishes on 8097 so it does not clash with Jellyfin :8096
+        proxyPass = "http://127.0.0.1:8097";
+        proxyWebsockets = true;
+      };
+    };
+
     "cloud.nyx.home" = {
       # force HTTPS
       forceSSL = true;
@@ -373,6 +396,46 @@
 	sha256 = "sha256-+j4BiGjB3vAmMYjALI+4SNyj1zlriKE0qaCNQOlmpuY=";
       })
     ];
+  };
+
+  # Jellyfin — native NixOS module. openFirewall=false so we do not steal
+  # Plex DLNA UDP/1900 (jellyfin.openFirewall would open 1900/7359).
+  # Reach via nginx: https://jellyfin.nyx.home → 127.0.0.1:8096
+  # Libraries: point at /media (same mergerfs tree Plex uses); group=media for access.
+  services.jellyfin = {
+    enable = true;
+    openFirewall = false;
+    group = "media";
+  };
+
+  # Emby — removed from nixpkgs (2019); run official image via podman.
+  # Bind localhost:8097 only (not host networking) so DLNA/1900 cannot fight Plex.
+  # Reach via nginx: https://emby.nyx.home → 127.0.0.1:8097
+  users.users.emby = {
+    isSystemUser = true;
+    group = "media";
+    home = "/var/lib/emby";
+    createHome = true;
+  };
+  systemd.tmpfiles.rules = [
+    "d /var/lib/emby 0750 emby media -"
+  ];
+  virtualisation.oci-containers = {
+    backend = "podman";
+    containers.emby = {
+      image = "emby/embyserver:latest";
+      autoStart = true;
+      ports = [ "127.0.0.1:8097:8096" ];
+      volumes = [
+        "/var/lib/emby:/config"
+        "/media:/media:ro"
+      ];
+      environment = {
+        UID = toString config.users.users.emby.uid;
+        GID = toString config.users.groups.media.gid;
+        GIDLIST = toString config.users.groups.media.gid;
+      };
+    };
   };
 
   # Scrutiny Hard Drive health monitor
