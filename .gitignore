@@ -1,3 +1,12 @@
 result
 step-ca-pass
 hash
+
+# Secrets / credentials (never commit)
+*.pem
+*.key
+*-pass.txt
+*-password.txt
+.env
+.env.*
+credentials.json
