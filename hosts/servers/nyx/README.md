@@ -5,8 +5,26 @@ It will also be a NAS.
 
 ## Networking
 
-- nyx.local
+- nyx.local / nyx.home
 - 192.168.0.3
+
+## Compare with live server (do this before deploy)
+
+```shell
+./hosts/servers/nyx/pull-from-server.sh      # sudo once → ./from-server/ (gitignored)
+./hosts/servers/nyx/compare-with-server.sh   # configuration.nix vs git
+./hosts/servers/nyx/compare-with-server.sh --all
+```
+
+## Deploy config from this repo
+
+Only after compare looks right. Live nyx often has secrets/modules not in git.
+
+```shell
+./hosts/servers/nyx/transfer_configs.sh           # copy → /etc/nixos
+./hosts/servers/nyx/transfer_configs.sh --switch  # copy + nixos-rebuild switch
+# NYX_HOST=adam@192.168.0.3 ./hosts/servers/nyx/transfer_configs.sh --switch
+```
 
 ## Services
 

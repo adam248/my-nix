@@ -10,3 +10,8 @@ hash
 .env
 .env.*
 credentials.json
+
+# Live pull of nyx /etc/nixos (may contain secrets) — keep README only
+hosts/servers/nyx/from-server/**
+!hosts/servers/nyx/from-server/README.md
+hosts/servers/nyx/from-server/*.diff
