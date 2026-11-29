@@ -13,6 +13,7 @@
 {
   imports = [
     ./hardware-configuration.nix
+    ../flatpak-auto-update.nix
   ];
 
   # --- Hardware (ThinkPad X380 Yoga) ---
@@ -122,6 +123,8 @@
   # --- Printing, apps, audio ---
   services.printing.enable = true;
   services.flatpak.enable = true;
+  # Daily system + per-user Flatpak updates (Discover does not keep user apps current)
+  services.flatpak-auto-update.enable = true;
 
   services.pulseaudio.enable = false;
   security.rtkit.enable = true;

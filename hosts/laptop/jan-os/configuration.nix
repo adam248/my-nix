@@ -10,6 +10,7 @@
       <nixos-hardware/framework/16-inch/common/amd.nix>
       <nixos-hardware/framework/16-inch/common>
       ./hardware-configuration.nix
+      ../flatpak-auto-update.nix
     ];
 
   # Hardware
@@ -93,6 +94,8 @@
 
   # Enable Flatpaks
   services.flatpak.enable = true;
+  # Daily system + per-user Flatpak updates (Discover does not keep user apps current)
+  services.flatpak-auto-update.enable = true;
 
   # Enable sound with pipewire.
   services.pulseaudio.enable = false;
