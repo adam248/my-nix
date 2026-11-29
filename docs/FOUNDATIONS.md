@@ -3,7 +3,7 @@
 Standard: Foundational Systems Standard (global).
 Last updated: 2026-11-29
 Project type: personal NixOS configuration monorepo (not a public app product).
-Ranked by: _(Part B importance ranks await human approval — see Proposed ranks below)_
+Ranked by: Adam on 2026-11-29
 
 ## Part A — Operability
 
@@ -38,11 +38,9 @@ Mapped to a **config/IaC repo** rather than an application binary. Status reflec
 
 Importance: critical | high | medium | low | deferred | n/a
 
-**Status:** ranks below are **proposals only**. Please confirm, edit, or replace before they are treated as settled.
-
-| # | Concern | Importance (proposed) | Status | Evidence / notes |
+| # | Concern | Importance | Status | Evidence / notes |
 | --- | --- | --- | --- | --- |
-| S1 | Security | critical | partial | Secrets found tracked in git (e.g. `hosts/servers/nyx/adam-pass.txt`); certs present. Needs purge/rotate plan. |
+| S1 | Security | critical | partial | Secrets found tracked in git (e.g. `hosts/servers/nyx/adam-pass.txt`); certs present. Needs purge/rotate plan (git-bug `e1aa190`). |
 | S2 | Privacy and data minimization | high | partial | Personal hostnames/paths in-tree; avoid logging secrets. |
 | S3 | Accessibility | n/a | n/a | Not a GUI product; desktop a11y is host/DE config if desired. |
 | S4 | Internationalization | n/a | n/a | System locale via NixOS; no app i18n surface. |
