@@ -5,22 +5,79 @@
 { config, lib, pkgs, ... }:
 
 {
+
   imports =
     [
       # Include the results of the hardware scan.
       ./hardware-configuration.nix
       "${builtins.fetchTarball "https://github.com/nix-community/disko/archive/master.tar.gz"}/module.nix"
       ./disko-config.nix
+      ./mergerfs-mover.nix
     ];
 
   # Use the GRUB 2 boot loader.
-  boot.loader.grub.enable = true;
-  boot.loader.grub.efiSupport = true;
-  boot.loader.grub.efiInstallAsRemovable = true;
+  boot.loader.grub = {
+    enable = true;
+    efiSupport = true;
+    efiInstallAsRemovable = true;
+    configurationLimit = 4; # must have, as we ran out of space in /boot
+  };
+
   boot.loader.efi.efiSysMountPoint = "/boot/efi";
+
+  # Security Patch for CVE-2026-31431 aka. CopyFail
+  boot.blacklistedKernelModules = [ "algif_aead" ];
+  boot.extraModprobeConfig = "install algif_aead /bin/false";
+
+  ### ---- Auto-reboot on crash or hang section ------------------------------
+  ### If the server is rebooting too often or too randomly, this is the area to check...
+
+  # Hardware watchdog (SP5100 TCO): reset the board if the system freezes
+  systemd.settings.Manager = {
+    RuntimeWatchdogSec = "60s";
+    RebootWatchdogSec = "5min";
+  };
+
+  # Reboot automatically 10s after a kernel panic, instead of sitting frozen
+  boot.kernelParams = [ 
+    "panic=10" 
+    "watchdog.stop_on_reboot=0" # keep the SP5100 running through the reset call
+    "reboot=pci" # full reset via port 0xCF9 instead of the default method - a more deeper reboot when using a software reboot
+    ];
+
+  # Boot timeout: force a reboot if normal boot isn't reached in 5 minutes
+  # systemd boot watcher (auto reboots if current boot is taking too long
+  systemd.targets.multi-user.unitConfig = {
+    JobTimeoutSec = "5min";
+    JobTimeoutAction = "reboot-force";
+  };
+
+  ### ------------------------------------------------------------------------
 
   # Nvidia drivers for P4000
   services.xserver.videoDrivers = [ "nvidia" ];
+
+
+  # Moved from hardware-configuration.nix
+  hardware.graphics = {
+    enable = true;
+    extraPackages = with pkgs; [
+      intel-media-driver	# VA-API "iHD" driver for Arc
+      vpl-gpu-rt		# oneVPL / QuickSync runtime for Arc
+      intel-compute-runtime	# optional: OpenCL (helps HDR tone mapping)
+    ];
+  };
+
+  hardware.nvidia = {
+    modesetting.enable = true;
+    powerManagement.enable = false;
+    powerManagement.finegrained = false;
+    open = false;
+    nvidiaSettings = true;
+    package = config.boot.kernelPackages.nvidiaPackages.stable;
+  };
+
+  hardware.coral.pcie.enable = true;
 
   # Define on which hard drive you want to install Grub.
   # this is set by disko -> # boot.loader.grub.device = "/dev/sda"; # or "nodev" for efi only
@@ -36,7 +93,7 @@
   # Define a user account. Don't forget to set a password with ‘passwd’.
   users.users.adam = {
     isNormalUser = true;
-    extraGroups = [ "wheel" ]; # Enable ‘sudo’ for the user.
+    extraGroups = [ "wheel" "media" "render" "video" "coral" ]; # Enable ‘sudo’ for the user.
     packages = with pkgs; [
     ];
     openssh.authorizedKeys.keys = [
@@ -51,9 +108,11 @@
   # $ nix search wget
   environment.systemPackages = with pkgs; [
     disko
+    fastfetch
+    ffmpeg-full
     git
+    ipmitool
     mergerfs
-    neofetch
     neovim
     nixpkgs-fmt
     nvme-cli
@@ -61,6 +120,7 @@
     stress-ng
     tldr
     tmux
+    yt-dlp
   ];
 
   # MergerFS setup fstab entries
@@ -79,7 +139,7 @@
   fileSystems."/media" = {
     # "fast"+"slow" storage disks
     fsType = "fuse.mergerfs";
-    device = "/mnt/ssd-pool/*:/mnt/storage";
+    device = "/mnt/ssd-pool/*:/mnt/hdds";
     options = [
       "cache.files=partial"
       "dropcacheonclose=true"
@@ -107,6 +167,12 @@
 
   # List services that you want to enable:
 
+  services.mergerfs_mover = {
+    enable = true;
+    scriptPath = /etc/nixos/scripts/mergerfs_cache_mover.py;
+    time = "02:30";
+  };
+
   # rabbitmq was running and failing at each build for an unknown reason
   # so I have manually disabled it here
   services.rabbitmq.enable = false;
@@ -116,6 +182,43 @@
 
   services.nginx.enable = true;
   services.nginx.virtualHosts = {
+    
+    "frigate.nyx.home" = {
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+    };
+
+    "qbittorrent.nyx.home" = {
+      # force HTTPS
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:10088";
+      };
+
+      extraConfig = ''
+      proxy_http_version 1.1;
+      # headers recognized by qBittorrent
+	proxy_set_header   Host               $proxy_host;
+	proxy_set_header   X-Forwarded-For    $proxy_add_x_forwarded_for;
+	proxy_set_header   X-Forwarded-Host   $http_host;
+	proxy_set_header   X-Forwarded-Proto  $scheme;
+      '';
+    };
+
+    "seerr.nyx.home" = {
+      # force HTTPS
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:5055";
+      };
+    };
 
     "scrutiny.nyx.home" = {
       # force HTTPS
@@ -146,7 +249,7 @@
       sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
 
       locations."/" = {
-        proxyPass = "http://127.0.0.1:8222";
+        proxyPass = "http://127.0.0.1:${toString config.services.vaultwarden.config.ROCKET_PORT}";
       };
     };
 
@@ -178,7 +281,7 @@
       sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
 
       locations."/" = {
-        # Emby container publishes on 8097 so it does not clash with Jellyfin :8096
+        # Emby container on 8097 so it does not clash with Jellyfin :8096
         proxyPass = "http://127.0.0.1:8097";
         proxyWebsockets = true;
       };
@@ -198,6 +301,28 @@
       sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
     };
 
+    "deluge.nyx.home" = {
+      # force HTTPS
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8112";
+      };
+    };
+
+    "sabnzbd.nyx.home" = {
+      # force HTTPS
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8080";
+      };
+    };
+
     "prowlarr.nyx.home" = {
       # force HTTPS
       forceSSL = true;
@@ -206,6 +331,12 @@
 
       locations."/" = {
         proxyPass = "http://127.0.0.1:9696";
+      };
+    };
+
+    "flaresolverr.nyx.home" = {
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:8191";
       };
     };
 
@@ -253,6 +384,17 @@
       };
     };
 
+    "bazarr.nyx.home" = {
+      # force HTTPS
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:6767";
+      };
+    };
+
     "audiobookshelf.nyx.home" = {
       # force HTTPS
       forceSSL = true;
@@ -266,6 +408,137 @@
 
   };
 
+  # Frigate NVR
+  
+  ## Setting up file structure for video recordings to use the hard drive pool (skipping the ssd)
+  fileSystems."/var/lib/frigate" = {
+    device = "/metadata/frigate";
+    options = [ "bind" ];
+  };
+
+  fileSystems."/var/lib/frigate/recordings" = {
+    device = "mnt/hdds/frigate/recordings";
+    options = [ "bind" ];
+  };
+
+  fileSystems."/var/lib/frigate/exports" = {
+    device = "mnt/hdds/frigate/exports";
+    options = [ "bind" ];
+  };
+
+  systemd.services.frigate.unitConfig.RequiresMountsFor = [
+    "/var/lib/frigate"
+    "/var/lib/frigate/recordings"
+    "/var/lib/frigate/exports"
+  ];
+
+  ## Create the service 'frigate' nvr
+  services.frigate = {
+    enable = true;
+    hostname = "frigate.nyx.home";
+
+    preCheckConfig = ''
+      export FRIGATE_RTSP_PASSWORD=dummy
+      '';
+
+    settings = {
+      audio = {
+        enabled = true;
+	listen = [ "bark" "speech" "yell" "scream" "glass" "car_alarm" "siren" "fire_alarm" ];
+	# min_volume = 500 	# raise if you get false triggers
+      };
+      mqtt.enabled = false;
+      ffmpeg.path = "${pkgs.ffmpeg-full}";
+
+      # Coral does all object dectection
+      detectors.coral = {
+        type = "edgetpu";
+	device = "pci";
+      };
+
+      # P4000 (NVDEC) decodes the detect streams
+      ffmpeg.hwaccel_args = "preset-nvidia";
+
+      detect = {
+        enabled = true;
+	fps = 5;		# plenty for people/cars; keeps load low
+      };
+
+      record = {
+        enabled = true; 	# main stream copied as-is, no transcoding
+	retain = { days = 3; mode = "all"; };
+	alerts = {
+          pre_capture = 5;
+	  post_capture = 5;
+	  retain = { days = 30; mode = "all"; };
+	};
+        detections.retain = { days = 30; mode = "all"; };	
+	sync_recordings = true;
+      };
+      snapshots.enabled = true;
+
+      ffmpeg.output_args.record = "preset-record-generic-audio-aac";
+      ffmpeg.apple_compatibility = true;
+
+      cameras =
+        let 
+	  nvr = "rtsp://frigate:{FRIGATE_RTSP_PASSWORD}@192.168.0.2:554/Streaming/Channels";
+	  mkCam = ch: width: height: extra: lib.recursiveUpdate {
+	    ffmpeg.inputs = [
+	      { path = "${nvr}/${toString ch}02"; roles = [ "detect" "audio" ]; } # substream
+	      { path = "${nvr}/${toString ch}01"; roles = [ "record" ]; } # main stream
+	    ];
+	    detect = { inherit width height; };
+	    motion.threshold = 40;
+	    motion.contour_area = 30;
+	  } extra;
+        in
+	{
+	  frontyard	= mkCam 1 640 360 {
+            motion.improve_contrast = true;
+	    motion.mask = [
+	      "0,0,1,0,1,0.327,0,0.286"
+	      "0.252,0.922,0.574,0.927,0.578,1,0.25,1"
+	    ];
+	    zones.Frontyard = {
+              coordinates = "1,0.534,1,1,0,1,0.003,0.681,0.157,0.319,0.89,0.375";
+	      loitering_time = 0;
+	    };
+	  };
+
+	  driveway	= mkCam 2 640 360 {
+            motion.mask = [ "0,0,1,0,1,0.1,0,0.067,0,0.034" ];
+            zones.Driveway = {
+              coordinates = "0.162,0.205,0.393,0.177,0.796,0.586,0.122,0.79";
+              loitering_time = 3;
+            };
+	  };
+
+	  sidedoor	= mkCam 3 640 360 { enabled = false; }; # temp disable due to hikvision issue
+
+	  backdoor	= mkCam 4 640 360 {
+            motion.mask = [ "0,0,1,0,1,0.078,0,0.063" ];
+            zones = {
+	      Back_Patio = {
+                coordinates = "0.145,0.408,0.61,0.161,0.82,0.275,0.601,0.507,0.918,0.752,0.856,1,0,1,0,0.401";
+                loitering_time = 0;
+              };
+		Backyard = {
+		  coordinates = "1,0.141,0.684,0.024,0.632,0.164,0.824,0.276,0.611,0.506,0.922,0.745,1,0.41";
+		  loitering_time = 0;
+		};
+	      };
+          };
+       };
+       };
+  };
+
+  # Device access for the Coral and GPU, plus the camera password kept out of the Nix store
+  systemd.services.frigate.serviceConfig = {
+    SupplementaryGroups = [ "coral" "video" "render" ];
+    EnvironmentFile = "/etc/nixos/secrets/frigate.env";
+  };
+
   # Audiobookshelf
   services.audiobookshelf = {
     enable = true;
@@ -276,19 +549,105 @@
   };
 
   # The Arr Suite
-  services.prowlarr.enable = true; 	    # Prowlarr - torrent and usernet indexer and download manager
-  services.sonarr.enable = true; 	    # Sonarr - Series (TV/Anime/Shows) automatic downloader
-  services.radarr.enable = true; 	    # Radarr - Movies/Films automatic downloader
-  services.lidarr.enable = true; 	    # Lidarr - Music automatic downloader
-  services.readarr.enable = true; 	    # Readarr - Books automatic downloader
-  services.bazarr.enable = true;       # Bazarr - Subtitle automatic downloader for Sonarr & Radarr
+  services.deluge.enable = true;   	# Deluge - torrent download client with WebUI (port 8112)
+  services.qbittorrent = { 		# qBittorrent - replacing Deluge
+  	enable = true;
+	webuiPort = 10088;
+	openFirewall = true;
+	group = "media";
+	profileDir = "/metadata/qbittorrent/";
+	serverConfig = {
+
+	  LegalNotice.Accepted = true;
+
+	  BitTorrent = {
+	    MergeTrackersEnabled = true;
+	    Session = {
+	      AddTorrentStopped = false;
+	      AnonymousModeEnabled = true;
+	      GlobalMaxInactiveSeedingMinutes = 14400;
+	      GlobalMaxRatio = 1;
+	      GlobalMaxSeedingMinutes = 14400;
+	      ProxyPeerConnections = true;
+	      ShareLimitAction = "Remove";
+	      DefaultSavePath = "/media/downloads/complete";
+	      TempPathEnabled = true;
+	      TempPath = "/media/downloads/incomplete";
+	      TorrentExportDirectory = "/media/downloads/torrentfiles";
+	    };
+	  };
+
+	  Network = {
+	    Proxy = {
+	      Type = "SOCKS5";
+	      Port = 1080; # or "@Variant(\0\0\0\x85\x4\x38)"
+	      AuthEnabled = true;
+	      HostnameLookupEnabled = true;
+	      IP = "nl.socks.nordhold.net";
+	      Username = "xi62thGLWnipoh7DQbSPo4Rr";
+	      Password = "8HMghrneJQZ7yk945QNCwo33";
+	      Profiles = {
+	        BitTorrent = true;
+		Misc = true;
+		RSS = true;
+	      };
+
+	    };
+	  };
+
+	  Preferences = {
+
+	    WebUI = {
+	      Username = "adam";
+	      Password_PBKDF2 = "Hvm9vw0bwRAVzlyCJJ3Jrw==:rLhYkJko/mTNc5eHsnKkr+JKd+2LtYQ1oEmeTnmoYBEC6PwrN0wAkhubEexw3IJbft3o4/0bOtBOZk8tqQQB0Q==";
+
+	      AlternativeUIEnabled = true;
+	      RootFolder = "${pkgs.vuetorrent}/share/vuetorrent";
+
+	    };
+
+	    General.Locale = "en";
+
+	  };
+	};
+  }; 	
+  services.sabnzbd.enable = true;  	# SABnzbd - usenet download client 
+  services.prowlarr.enable = true; 	# Prowlarr - torrent and usernet indexer and download manager
+  services.flaresolverr.enable = true; 	# Flaresolverr - a proxy server to resolve Cloudflare's DDoS protection challenages
+  services.sonarr.enable = true; 	# Sonarr - Series (TV/Anime/Shows) automatic downloader
+  services.radarr.enable = true; 	# Radarr - Movies/Films automatic downloader
+  services.lidarr.enable = true; 	# Lidarr - Music automatic downloader
+  services.readarr.enable = true; 	# Readarr - Books automatic downloader
+  services.bazarr.enable = true;   	# Bazarr - Subtitle automatic downloader for Sonarr & Radarr
+  services.jellyseerr.enable = true;  	# Overseerr - A beautiful request media web app
+
+
+  # Arr apps TODO to add later
+  services.calibre-web.enable = false;	# Calibre - eBook manager webui
+  services.calibre-server.enable = false;# Calibre - eBook manager daemon
+
+  #LazyLibrarian
 
   # Arr apps not available on nixos yet
-  #services.tdarr.enable = false;  	    # Tdarr - automatic transcoder
-  #services.mylar3.enable = false;      # Mylar3 - Comics downloader
+  #services.tdarr.enable = false;  	# Tdarr - automatic transcoder
+  #services.mylar3.enable = false;  	# Mylar3 - Comics downloader
+  #services.speakarr.enable = false;  	# Speakarr - ebooks AND audiobooks fetcher (it might replace readarr...?)
 
-  # Arr apps I will not use
+  # Arr apps I will not use but should be aware of if other's break
   #services.ombi.enable = false;   	# Ombi - simple request movies/tv shows web app
+
+  services.flaresolverr.openFirewall = true;
+  
+  services.deluge = {
+    group = "media";
+    dataDir = "/metadata/deluge"; 
+    web.enable = true; # IMPORTANT NOTE: There are 2 different services for deluge. deluged.service - the daemon and delugeweb.service
+  };
+
+  services.sabnzbd = {
+    group = "media";
+    configFile = "/metadata/sabnzbd/sabnzbd.ini";
+  };
 
   services.sonarr = {
     dataDir = "/metadata/sonarr";
@@ -304,6 +663,9 @@
   };
   services.readarr = {
     dataDir = "/metadata/readarr";
+    group = "media";
+  };
+  services.bazarr = {
     group = "media";
   };
 
@@ -341,7 +703,7 @@
     enable = true;
     hostName = "cloud.nyx.home";
 
-    package = pkgs.nextcloud30;
+    package = pkgs.nextcloud32;
 
     database.createLocally = true;
 
@@ -367,7 +729,7 @@
   };
 
   services.onlyoffice = {
-    enable = true;
+    enable = false;
     hostname = "office.nyx.home";
   };
 
@@ -398,19 +760,16 @@
     ];
   };
 
-  # Jellyfin — native NixOS module. openFirewall=false so we do not steal
-  # Plex DLNA UDP/1900 (jellyfin.openFirewall would open 1900/7359).
-  # Reach via nginx: https://jellyfin.nyx.home → 127.0.0.1:8096
-  # Libraries: point at /media (same mergerfs tree Plex uses); group=media for access.
+  # Jellyfin — native module. openFirewall=false avoids UDP/1900 clash with Plex DLNA.
+  # https://jellyfin.nyx.home → 127.0.0.1:8096  (libraries: /media, group=media)
   services.jellyfin = {
     enable = true;
     openFirewall = false;
     group = "media";
   };
 
-  # Emby — removed from nixpkgs (2019); run official image via podman.
-  # Bind localhost:8097 only (not host networking) so DLNA/1900 cannot fight Plex.
-  # Reach via nginx: https://emby.nyx.home → 127.0.0.1:8097
+  # Emby — not in nixpkgs; official image via podman, localhost:8097 only (no host net / DLNA fight).
+  # https://emby.nyx.home → 127.0.0.1:8097
   users.users.emby = {
     isSystemUser = true;
     group = "media";
@@ -478,8 +837,6 @@
         53 # adguard
 	80 # nginx
 	443 # nginx
-	8080
-	#8222
 	32469 # plex DLNA server
       ];
       allowedUDPPorts = [
