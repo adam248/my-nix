@@ -13,7 +13,19 @@
       "${builtins.fetchTarball "https://github.com/nix-community/disko/archive/master.tar.gz"}/module.nix"
       ./disko-config.nix
       ./mergerfs-mover.nix
+      # Custom packages not in nixpkgs yet
+      ./vendor/dualarr/module.nix
+      ./vendor/courarr/module.nix
+      ./vendor/sonarr-sequential/module.nix
     ];
+
+  # Vendor packages for Dualarr / Courarr (Node 24 apps; no nixpkgs modules yet)
+  nixpkgs.overlays = [
+    (final: prev: {
+      dualarr = final.callPackage ./vendor/dualarr/package.nix { };
+      courarr = final.callPackage ./vendor/courarr/package.nix { };
+    })
+  ];
 
   # Use the GRUB 2 boot loader.
   boot.loader.grub = {
@@ -335,6 +347,11 @@
     };
 
     "flaresolverr.nyx.home" = {
+      # Without SSL this SNI falls through to the default HTTPS vhost (AdGuard → /login.html).
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
       locations."/" = {
         proxyPass = "http://127.0.0.1:8191";
       };
@@ -403,6 +420,27 @@
 
       locations."/" = {
         proxyPass = "http://127.0.0.1:8696";
+      };
+    };
+
+    "dualarr.nyx.home" = {
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        proxyPass = "http://127.0.0.1:${toString config.services.dualarr.port}";
+      };
+    };
+
+    "courarr.nyx.home" = {
+      forceSSL = true;
+      sslCertificate = "/etc/nginx/certs/nyx.home.crt";
+      sslCertificateKey = "/etc/nginx/certs/nyx.home.key";
+
+      locations."/" = {
+        # Courarr serves the web UI *and* Sonarr/Radarr feed URLs on this port
+        proxyPass = "http://127.0.0.1:${toString config.services.courarr.port}";
       };
     };
 
@@ -621,6 +659,9 @@
   services.bazarr.enable = true;   	# Bazarr - Subtitle automatic downloader for Sonarr & Radarr
   services.jellyseerr.enable = true;  	# Overseerr - A beautiful request media web app
 
+  # Custom-vendored Arr companions (see ./vendor/{dualarr,courarr}/)
+  services.courarr.enable = true;	# Courarr - AniList/TMDB import lists for Sonarr & Radarr
+  services.dualarr.enable = true;	# Dualarr - dual-audio upgrades for anime in Sonarr
 
   # Arr apps TODO to add later
   services.calibre-web.enable = false;	# Calibre - eBook manager webui
@@ -649,6 +690,7 @@
     configFile = "/metadata/sabnzbd/sabnzbd.ini";
   };
 
+  services.sonarrSequentialSeasonMonitor.enable = true;
   services.sonarr = {
     dataDir = "/metadata/sonarr";
     group = "media";
@@ -667,6 +709,20 @@
   };
   services.bazarr = {
     group = "media";
+  };
+
+  services.courarr = {
+    dataDir = "/metadata/courarr";
+    group = "media";
+    port = 6161;
+  };
+
+  services.dualarr = {
+    dataDir = "/metadata/dualarr";
+    group = "media";
+    port = 6162;
+    # Check files: same library Sonarr uses (read-only). Path mapping in Dualarr UI if needed.
+    mediaPaths = [ "/media" ];
   };
 
 
@@ -770,6 +826,7 @@
 
   # Emby — not in nixpkgs; official image via podman, localhost:8097 only (no host net / DLNA fight).
   # https://emby.nyx.home → 127.0.0.1:8097
+  # If 502: ssh nyx → systemctl status podman-emby; journalctl -u podman-emby -n 80 --no-pager
   users.users.emby = {
     isSystemUser = true;
     group = "media";
@@ -779,6 +836,7 @@
   systemd.tmpfiles.rules = [
     "d /var/lib/emby 0750 emby media -"
   ];
+  virtualisation.podman.enable = true;
   virtualisation.oci-containers = {
     backend = "podman";
     containers.emby = {
@@ -794,6 +852,8 @@
         GID = toString config.users.groups.media.gid;
         GIDLIST = toString config.users.groups.media.gid;
       };
+      # Keep the unit retrying after image-pull / first-boot races
+      extraOptions = [ "--pull=missing" ];
     };
   };
 
