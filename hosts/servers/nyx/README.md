@@ -20,20 +20,27 @@ It will also be a NAS.
 
 Only after compare looks right. Live nyx often has secrets/modules not in git.
 
+**Always `nixos-rebuild test` first** on nyx. A reboot then rolls back if the new config is broken. Only `switch` after a good test.
+
 ```shell
 ./hosts/servers/nyx/transfer_configs.sh           # copy → /etc/nixos
-./hosts/servers/nyx/transfer_configs.sh --switch  # copy + nixos-rebuild switch
-# NYX_HOST=adam@192.168.0.3 ./hosts/servers/nyx/transfer_configs.sh --switch
+./hosts/servers/nyx/transfer_configs.sh --test    # copy + nixos-rebuild test  ← do this
+./hosts/servers/nyx/transfer_configs.sh --switch  # copy + nixos-rebuild switch (after test OK)
+# NYX_HOST=adam@192.168.0.3 ./hosts/servers/nyx/transfer_configs.sh --test
 ```
+
 
 ## Services
 
 - Scrutiny (webui for hard drive health monitoring)
-- Plex
+- Plex / Jellyfin / Emby
+- Arr suite (Sonarr, Radarr, …) plus vendored **Courarr** (`courarr.nyx.home`) and **Dualarr** (`dualarr.nyx.home`) under `vendor/`
 - Nextcloud
 - Samba
-- Vaultwardan (or a good password manager)
+- Vaultwarden
 - Backups
+
+Deploy note: `transfer_configs.sh` (default mode) copies `configuration.nix` **and** `vendor/` so the custom modules stay in sync. Use `--full` for the rest of the tree.
 
 ## Disk Serial Numbers
 

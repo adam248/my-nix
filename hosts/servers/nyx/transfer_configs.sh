@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Push tracked configuration.nix to nyx /etc/nixos (safe default: that file only).
+# Push tracked configuration.nix (+ vendor/) to nyx /etc/nixos.
 #
 # Usage:
-#   ./transfer_configs.sh              # scp configuration.nix only
-#   ./transfer_configs.sh --switch     # same + nixos-rebuild switch
+#   ./transfer_configs.sh              # configuration.nix + vendor/
+#   ./transfer_configs.sh --test       # same + nixos-rebuild test  (preferred)
+#   ./transfer_configs.sh --switch     # same + nixos-rebuild switch (after test OK)
 #   ./transfer_configs.sh --full       # rsync whole tree EXCEPT server-only dirs
-#   NYX_HOST=adam@192.168.0.3 ./transfer_configs.sh --switch
+#   NYX_HOST=adam@192.168.0.3 ./transfer_configs.sh --test
 #
+# On nyx: always --test first so a reboot rolls back if the new config is broken.
+# Only --switch after a successful test.
 # Does NOT delete certs/, secrets/, scripts/, or other live-only paths.
 #
 set -euo pipefail
@@ -14,17 +17,18 @@ set -euo pipefail
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOST="${NYX_HOST:-adam@nyx.home}"
 REMOTE_ETC="${NYX_REMOTE_ETC:-/etc/nixos}"
-DO_SWITCH=false
+REBUILD="" # test | switch | empty
 MODE="config" # config | full
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -s|--switch) DO_SWITCH=true; shift ;;
+    -t|--test) REBUILD=test; shift ;;
+    -s|--switch) REBUILD=switch; shift ;;
     --full) MODE=full; shift ;;
     --host)
       HOST="${2:?--host needs a value (user@host)}"
@@ -60,12 +64,18 @@ fi
 REMOTE_STAGE="${NYX_REMOTE_STAGE:-/tmp/nyx-nixos-push}"
 
 if [[ "$MODE" == config ]]; then
-  echo "→ Upload configuration.nix only → ${HOST}:${REMOTE_STAGE}/"
+  echo "→ Upload configuration.nix + vendor/ → ${HOST}:${REMOTE_STAGE}/"
   ssh "$HOST" "mkdir -p '${REMOTE_STAGE}'"
   rsync -avh "$LOCAL_CFG" "${HOST}:${REMOTE_STAGE}/configuration.nix"
+  if [[ -d "${SCRIPT_DIR}/vendor" ]]; then
+    rsync -avh --delete "${SCRIPT_DIR}/vendor/" "${HOST}:${REMOTE_STAGE}/vendor/"
+  fi
 
-  echo "→ Install configuration.nix into ${REMOTE_ETC} (leaves certs/secrets/scripts alone)"
+  echo "→ Install into ${REMOTE_ETC} (leaves certs/secrets/scripts alone)"
   ssh_sudo "sudo cp '${REMOTE_STAGE}/configuration.nix' '${REMOTE_ETC}/configuration.nix' && sudo chown root:root '${REMOTE_ETC}/configuration.nix'"
+  if [[ -d "${SCRIPT_DIR}/vendor" ]]; then
+    ssh_sudo "sudo mkdir -p '${REMOTE_ETC}/vendor' && sudo rsync -avh --delete '${REMOTE_STAGE}/vendor/' '${REMOTE_ETC}/vendor/'"
+  fi
 else
   echo "→ Full tree sync (excluding server-only + tooling paths) → ${HOST}:${REMOTE_STAGE}/"
   rsync -avh --delete \
@@ -89,11 +99,16 @@ else
   ssh_sudo "sudo rsync -avh '${REMOTE_STAGE}/' '${REMOTE_ETC}/'"
 fi
 
-if [[ "$DO_SWITCH" == true ]]; then
-  echo "→ nixos-rebuild switch on ${HOST}"
+if [[ "$REBUILD" == test ]]; then
+  echo "→ nixos-rebuild test on ${HOST} (reboot rolls back if this generation is bad)"
+  ssh_sudo "sudo nixos-rebuild test"
+elif [[ "$REBUILD" == switch ]]; then
+  echo "→ nixos-rebuild switch on ${HOST} (boot generation; use only after a good --test)"
   ssh_sudo "sudo nixos-rebuild switch"
 else
-  echo "Copy done. Rebuild when ready:"
-  echo "  ssh -tt ${HOST} 'sudo nixos-rebuild switch'"
-  echo "  # or: $0 --switch"
+  echo "Copy done. On nyx always test first (reboot auto-rolls back if broken):"
+  echo "  $0 --test"
+  echo "  # after it looks good:"
+  echo "  $0 --switch"
+  echo "  # or: ssh -tt ${HOST} 'sudo nixos-rebuild test'"
 fi

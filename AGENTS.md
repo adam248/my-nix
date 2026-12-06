@@ -44,4 +44,5 @@ This is **not** a public application product headed to 1.0.0. Readiness Versioni
 ## Child DOX Index
 
 - `hosts/desktop/nxbx-dsktp/AGENTS.md` — active desktop NixOS flake
+- `hosts/servers/nyx/AGENTS.md` — home media/NAS server; always `nixos-rebuild test` before `switch`
 - `hosts/laptop/AGENTS.md` — laptop hosts + shared modules (jan-os, mike-os)
