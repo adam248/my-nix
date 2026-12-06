@@ -16,6 +16,11 @@ hosts/servers/nyx/from-server/**
 !hosts/servers/nyx/from-server/README.md
 hosts/servers/nyx/from-server/*.diff
 
+# Live pull of laptop /etc/nixos (may contain secrets) — keep README only
+hosts/laptop/*/from-device/**
+!hosts/laptop/*/from-device/README.md
+hosts/laptop/*/from-device/*.diff
+
 # Python
 __pycache__/
 *.py[cod]
