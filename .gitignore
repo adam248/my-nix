@@ -15,3 +15,7 @@ credentials.json
 hosts/servers/nyx/from-server/**
 !hosts/servers/nyx/from-server/README.md
 hosts/servers/nyx/from-server/*.diff
+
+# Python
+__pycache__/
+*.py[cod]
