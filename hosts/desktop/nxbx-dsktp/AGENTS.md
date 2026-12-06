@@ -16,6 +16,7 @@ Active NixOS configuration for the primary desktop host (`nxbx-dsktp`). Own flak
 - Rebuild with this directory’s flake, not the legacy root `nixosConfigurations.desktop` path, unless intentionally migrating
 - AllowUnfree and unstable packages are intentional via `specialArgs.unstable` where declared
 - Do not commit new secrets, private keys, or plaintext passwords here
+- This host is local; remote-connect rules in repo-root `AGENTS.md` still apply if work reaches other machines from here
 
 ## Work Guidance
 
@@ -26,7 +27,7 @@ Active NixOS configuration for the primary desktop host (`nxbx-dsktp`). Own flak
 ## Verification
 
 - `nixos-rebuild build --flake .#nixos` (from this directory)
-- `sudo nixos-rebuild switch --flake .#nixos` when applying
+- Human: `sudo nixos-rebuild switch --flake .#nixos` when applying (agent may suggest; interactive sudo stays with the human)
 
 ## Child DOX Index
 
