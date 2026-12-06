@@ -1,0 +1,1 @@
+../flatpak-auto-update.nix

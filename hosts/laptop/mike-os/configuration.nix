@@ -13,7 +13,7 @@
 {
   imports = [
     ./hardware-configuration.nix
-    ../flatpak-auto-update.nix
+    ./flatpak-auto-update.nix
   ];
 
   # --- Hardware (ThinkPad X380 Yoga) ---
@@ -188,6 +188,8 @@
     neovim
     mpv
     testdisk
+    vlc
+    yt-dlp
   ];
 
   # --- Remote access ---

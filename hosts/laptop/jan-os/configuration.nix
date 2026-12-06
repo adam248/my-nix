@@ -10,7 +10,7 @@
       <nixos-hardware/framework/16-inch/common/amd.nix>
       <nixos-hardware/framework/16-inch/common>
       ./hardware-configuration.nix
-      ../flatpak-auto-update.nix
+      ./flatpak-auto-update.nix
     ];
 
   # Hardware
@@ -20,12 +20,29 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   boot.loader.grub = {
-    font = "{pkgs.terminus_font}/share/consolefonts/ter-i32b.psf.gz";
+    font = "${pkgs.terminus_font}/share/consolefonts/ter-i32b.psf.gz";
     fontSize = 32;
   };
 
   # Use latest kernel.
   boot.kernelPackages = pkgs.linuxPackages_latest;
+
+  boot.blacklistedKernelModules = [
+    # Security Patch for CVE-2026-31431 aka. CopyFail
+    "algif_aead"
+    # Security Patch for "Dirty Frag"
+    "esp4"
+    "esp6"
+    "rxrpc"
+  ];
+  boot.extraModprobeConfig = ''
+    # Security Patch for CVE-2026-31431 aka. CopyFail
+    install algif_aead /bin/false
+    # Security Patch for "Dirty Frag"
+    install esp4 ${pkgs.coreutils}/bin/false
+    install esp6 ${pkgs.coreutils}/bin/false
+    install rxrpc ${pkgs.coreutils}/bin/false
+  '';
 
   networking.hostName = "jan-os"; # Define your hostname.
   # networking.wireless.enable = true;  # Enables wireless support via wpa_supplicant.
@@ -58,7 +75,8 @@
 
   console = {
     packages = [ pkgs.terminus_font ];
-    font = "{pkgs.terminus_font}/share/consolefonts/ter-i32b.psf.gz";
+    font = "${pkgs.terminus_font}/share/consolefonts/ter-i32b.psf.gz";
+    useXkbConfig = true;
   };
 
   # Enable the X11 windowing system.
@@ -149,6 +167,8 @@
   programs.chromium.enable = true;
   programs.firefox.enable = true;
   programs.kdeconnect.enable = true;
+  # Enable AppImages to run directly
+  programs.appimage.binfmt = true;
 
   # Allow unfree packages
   nixpkgs.config.allowUnfree = true;
@@ -156,6 +176,7 @@
   # List packages installed in system profile. To search, run:
   # $ nix search wget
   environment.systemPackages = with pkgs; [
+    appimage-run
     ffmpeg
     kdePackages.ark
     kdePackages.discover
@@ -172,6 +193,7 @@
     neovim
     mpv
     testdisk
+    tldr
   ];
 
   # Some programs need SUID wrappers, can be configured further or are
