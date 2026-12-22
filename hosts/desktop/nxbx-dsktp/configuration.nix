@@ -103,11 +103,14 @@ in
   };
 
   boot.kernelParams = [
-    "amdgpu.smu_timeout=2000" # Set SMU timeout to 2000 ms
-    "amdgpu.gpu_recovery=1" # Set GPU recovery to true (attempt recovery if stalled)
-    "amdgpu.runpm=0" # Turn OFF runtime power management (more power usage but maybe more stable?)
-    "amdgpu.lockup_timeout=10000" # Give 10 secs to the GPU if it is locked up before crashing
-    "amdgpu.gfxoff=0" # GPU never goes to sleep when 0
+    "amdgpu.gpu_recovery=1" # Attempt GPU recovery if stalled
+    "amdgpu.runpm=0" # Keep dGPU runtime PM off
+    "amdgpu.lockup_timeout=10000" # 10s scheduler timeout for all queues
+    "amdgpu.aspm=0" # Disable AMDGPU PCIe ASPM (stability experiment)
+    # GFXOFF + stutter off, overdrive off. Must stay in kernelParams because
+    # hardware.amdgpu.overdrive is disabled (NixOS would otherwise drop the mask
+    # and re-enable GFXOFF).
+    "amdgpu.ppfeaturemask=0xfffd3fff"
 
     #"amdgpu.dc=0" # this just doesn't work at all
   ];
@@ -191,7 +194,8 @@ in
   ];
 
   hardware.amdgpu.opencl.enable = true;
-  hardware.amdgpu.overdrive.enable = true;
+  # Stock powerplay for stability. GFXOFF stays disabled via ppfeaturemask above.
+  hardware.amdgpu.overdrive.enable = false;
   hardware.graphics.enable = true;
   hardware.graphics.package = pkgs.mesa;
   hardware.graphics.extraPackages = with pkgs; [
