@@ -63,6 +63,7 @@ in
       ./ollama-chat.nix # Local chat UI for testing installed Ollama models
       ./sops.nix # sops-nix decrypt via SSH host key
       ./corp-projects.nix # CIFS //10.66.0.2/corp-projects on the fleet mesh
+      ./corp-projects-sync.nix # Unison full-duplex sync with villa/elvantis-projects
       #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
