@@ -16,6 +16,13 @@ Shared modules live beside `jan-os/` and `mike-os/` (e.g. `flatpak-auto-update.n
 
 Snapshots land in `jan-os/from-device/` and `mike-os/from-device/` (gitignored except README). Flatpak logs go under `from-device/logs/` (plus `logs/archive/<timestamp>/`). Override with `JAN_HOST` / `MIKE_HOST` if needed. Push keeps live `hardware-configuration.nix`.
 
+## Remote access / hardening (both hosts)
+
+- OpenSSH: key-only for `adam` (`PasswordAuthentication` / `KbdInteractiveAuthentication` off; `PermitRootLogin = no`)
+- Pubkeys match nyx (`id_rsa` + `apmsk`)
+- Primary desktop users (`jan` / `mike`) are not in the `disk` group
+- Deferred (git-bug): full-disk encryption (`3778c30`); mike-os SDDM auto-login (`65ac41d`)
+
 ## Flatpak auto-update
 
 Shared module: `flatpak-auto-update.nix` (symlinked into each host dir as `./flatpak-auto-update.nix`). Both hosts set `services.flatpak-auto-update.enable = true`.
@@ -23,7 +30,7 @@ Shared module: `flatpak-auto-update.nix` (symlinked into each host dir as `./fla
 - Timer: daily (with up to 30m random delay), persistent
 - Waits until 5‑minute loadavg ≤ 1.5 (skips after 6h if still busy)
 - Runs at idle CPU/IO priority (`Nice=19`, `CPUSchedulingPolicy=idle`, `IOSchedulingClass=idle`)
-- Updates `--system` Flatpaks, then `--user` Flatpaks for every normal user
+- Updates `--system` Flatpaks, then `--user` Flatpaks for every normal user (`runuser` + `env HOME=…`; not `runuser --env`)
 - Manual run: `sudo systemctl start flatpak-auto-update.service`
 - Logs (each run has `RUN START` / `RUN END` and per-phase lines). Prefer the pull script; on-box:
 

@@ -18,6 +18,7 @@ NixOS configs for family laptops (`jan-os`, `mike-os`) and shared modules used b
 - Before assuming repo configs match the machines: human runs `./pull-from-devices.sh` then diff against `*/from-device/`
 - Laptop pull/push require same WiFi as the laptop (`NETGEAR10` vs `NETGEAR53` are separate subnets); scripts skip unreachable hosts
 - `push-to-devices.sh` does not overwrite live `hardware-configuration.nix`
+- Both hosts: OpenSSH key-only for `adam`; primary users are not in `disk`
 - **Agents never run** `pull-from-devices.sh`, `push-to-devices.sh`, `pull-flatpak-logs.sh`, or other SSH/rsync to the laptops — give the human the command; they run it in their own terminal
 
 ## Work Guidance
