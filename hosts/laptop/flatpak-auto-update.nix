@@ -96,7 +96,8 @@ let
       phase_t=$(date +%s)
       if [ ! -d "${userHomes.${u}}" ]; then
         warn "PHASE user/${u}: SKIP missing home ${userHomes.${u}}"
-      elif runuser -u "${u}" --env "HOME=${userHomes.${u}}" -- flatpak update -y --user; then
+      # util-linux runuser has no --env; set HOME via env(1) in the child command.
+      elif runuser -u "${u}" -- env HOME="${userHomes.${u}}" flatpak update -y --user; then
         log "PHASE user/${u}: OK (duration=$(( $(date +%s) - phase_t ))s)"
       else
         user_rc=$?

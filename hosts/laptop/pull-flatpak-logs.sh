@@ -124,17 +124,27 @@ chown -R "\$OWNER" "\$STAGE"
 EOF
 
   echo "→ Upload collector → ${host}:${remote_helper}"
-  rsync -avh -e "ssh ${ssh_opts[*]}" "$local_helper" "${host}:${remote_helper}"
+  if ! rsync -avh -e "ssh ${ssh_opts[*]}" "$local_helper" "${host}:${remote_helper}"; then
+    rm -f "$local_helper"
+    echo "✗ ${name}: upload failed (SSH/rsync)" >&2
+    return 1
+  fi
   rm -f "$local_helper"
 
   echo "→ Collect journal/status on ${host} (sudo) → ${remote_stage}"
-  ssh -tt "${ssh_opts[@]}" "$host" "sudo bash '${remote_helper}'"
+  if ! ssh -tt "${ssh_opts[@]}" "$host" "sudo bash '${remote_helper}'"; then
+    echo "✗ ${name}: remote collect failed (SSH/sudo)" >&2
+    return 1
+  fi
 
   echo "→ Pull ${host}:${remote_stage}/ → ${dest}/"
   # Do not --delete the whole logs/ tree (would wipe archive/)
-  rsync -avh \
+  if ! rsync -avh \
     -e "ssh ${ssh_opts[*]}" \
-    "${host}:${remote_stage}/" "${dest}/"
+    "${host}:${remote_stage}/" "${dest}/"; then
+    echo "✗ ${name}: pull failed (SSH/rsync)" >&2
+    return 1
+  fi
 
   # Keep a dated copy alongside the latest overwrite set
   local archive="${dest}/archive/${pulled_at}"
@@ -143,8 +153,11 @@ EOF
     [[ -f "${dest}/${f}" ]] && cp -a "${dest}/${f}" "${archive}/${f}"
   done
 
-  if [[ ! -f "${dest}/journal.txt" ]] || grep -q 'a password is required' "${dest}/status.txt" 2>/dev/null; then
-    echo "✗ ${name}: log collect failed (sudo/journal missing). Re-run in your terminal." >&2
+  if [[ ! -f "${dest}/journal.txt" ]] \
+    || [[ ! -f "${dest}/meta.txt" ]] \
+    || ! grep -q "pulled_at=${pulled_at}" "${dest}/meta.txt" 2>/dev/null \
+    || grep -q 'a password is required' "${dest}/status.txt" 2>/dev/null; then
+    echo "✗ ${name}: log collect failed (stale/missing logs or sudo denied). Re-run in your terminal." >&2
     return 1
   fi
 
