@@ -1,0 +1,1787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ollama chat</title>
+  <style>
+    :root, html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101317;
+      --panel: #171b21;
+      --panel-2: #1d232b;
+      --line: #2b333e;
+      --text: #e8edf2;
+      --muted: #93a0ae;
+      --accent: #7eb6ff;
+      --user: #243044;
+      --bot: #1a221c;
+      --danger: #ff8b8b;
+      --ok: #8ee0b0;
+    }
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --panel-2: #eef2f6;
+      --line: #d5dde6;
+      --text: #1b232c;
+      --muted: #5d6b78;
+      --accent: #1d6fd8;
+      --user: #e4eefb;
+      --bot: #eef6ef;
+      --danger: #b42318;
+      --ok: #1f7a46;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font: 15px/1.5 ui-sans-serif, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    button, select, textarea, input {
+      font: inherit;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    button, select { padding: 7px 10px; }
+    button { cursor: pointer; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button.tiny { padding: 3px 7px; font-size: 12px; border-radius: 6px; }
+    button.ghost { background: transparent; }
+    header {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      flex-wrap: wrap;
+    }
+    header h1 { font-size: 15px; margin: 0; font-weight: 650; }
+    .grow { flex: 1; }
+    #status { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    #status.error { color: var(--danger); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--ok); }
+    .dot.off { background: var(--danger); }
+    #workspace {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+    }
+    #workspace.sidebar-min { grid-template-columns: 0 1fr; }
+    #sidebar {
+      min-width: 0;
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+      display: grid;
+      grid-template-rows: auto auto 1fr;
+      overflow: hidden;
+    }
+    #workspace.sidebar-min #sidebar { display: none; }
+    #sidebar .pad { padding: 10px; display: grid; gap: 8px; }
+    #chatsearch, #modelsearch { width: 100%; padding: 7px 9px; }
+    #chatlist { overflow: auto; padding: 0 8px 10px; }
+    .chatitem {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 4px;
+      padding: 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .chatitem:hover, .chatitem.active { background: var(--panel-2); }
+    .chatitem .title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chatitem .meta { color: var(--muted); font-size: 11px; }
+    .chatitem .menu { display: none; gap: 4px; }
+    .chatitem:hover .menu, .chatitem:focus-within .menu { display: flex; }
+    #main {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+    }
+    #modelbar, #metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    #metrics { background: var(--bg); }
+    .metric {
+      min-width: 108px;
+      align-self: start;
+      padding: 6px 8px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .metric .label { display: block; color: var(--muted); font-size: 11px; }
+    .metric .value { font-variant-numeric: tabular-nums; }
+    .badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 99px;
+      border: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .badge.moe { color: #102018; background: var(--ok); border-color: var(--ok); font-weight: 650; }
+    #stage { min-height: 0; overflow: auto; overflow-x: hidden; padding: 18px 18px 8px; }
+    #log, #compare {
+      width: min(860px, 100%);
+      max-width: 860px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #compare {
+      width: 100%;
+      max-width: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    #log[hidden], #compare[hidden] { display: none; }
+    .msg, .col {
+      padding: 12px 14px;
+      border-radius: 14px;
+      word-break: break-word;
+    }
+    .msg.user { align-self: flex-end; max-width: 78%; background: var(--user); }
+    .msg.assistant, .col { align-self: stretch; background: var(--bot); }
+    .msg.summary { align-self: stretch; background: var(--panel-2); border: 1px dashed var(--line); }
+    .msghead { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .msg .role, .col .role { color: var(--muted); font-size: 12px; margin-right: auto; }
+    .actions { display: flex; gap: 4px; opacity: 0; }
+    .msg:hover .actions, .col:hover .actions, .msg:focus-within .actions { opacity: 1; }
+    .body { white-space: pre-wrap; }
+    .body.formatted { white-space: normal; }
+    .body.formatted > :first-child { margin-top: 0; }
+    .body.formatted > :last-child { margin-bottom: 0; }
+    .body h1, .body h2, .body h3 { margin: 0.6em 0 0.3em; line-height: 1.25; }
+    .body p, .body ul, .body ol, .body blockquote, .body pre, .body table { margin: 0.45em 0; }
+    .body ul, .body ol { padding-left: 1.3em; }
+    .body blockquote { border-left: 3px solid var(--line); margin-left: 0; padding-left: 0.7em; color: var(--muted); }
+    .body table { border-collapse: collapse; width: 100%; font-size: 0.95em; }
+    .body th, .body td { border: 1px solid var(--line); padding: 5px 7px; text-align: left; }
+    .body code, .body pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .body code { font-size: 0.92em; background: var(--panel-2); padding: 0.1em 0.35em; border-radius: 4px; }
+    .codeblock { position: relative; }
+    .codeblock .tiny { position: absolute; top: 6px; right: 6px; }
+    .body pre {
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 64px 10px 10px;
+      overflow: auto;
+    }
+    .body pre code { padding: 0; background: transparent; }
+    .body a { color: var(--accent); }
+    .hl-kw { color: #c792ea; }
+    .hl-str { color: #c3e88d; }
+    .hl-cm { color: #7d8b99; }
+    .hl-num { color: #f78c6c; }
+    html[data-theme="light"] .hl-kw { color: #7c3aed; }
+    html[data-theme="light"] .hl-str { color: #0f766e; }
+    html[data-theme="light"] .hl-num { color: #c2410c; }
+    .thinking { color: var(--muted); font-size: 13px; margin-bottom: 8px; white-space: pre-wrap; }
+    .stats, .rawbox { margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .rawbox { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    form {
+      width: min(860px, calc(100% - 28px));
+      max-width: 860px;
+      margin: 0 auto 14px;
+      display: grid;
+      gap: 8px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--panel);
+    }
+    textarea { min-height: 76px; resize: vertical; padding: 10px; border: 0; background: transparent; }
+    .composerbar, .presetrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #promptmeta { color: var(--muted); font-size: 12px; margin-right: auto; }
+    .drawer {
+      position: fixed;
+      top: 0; right: 0; bottom: 0;
+      width: min(380px, 100%);
+      background: var(--panel);
+      border-left: 1px solid var(--line);
+      padding: 14px;
+      overflow: auto;
+      display: none;
+      z-index: 5;
+    }
+    .drawer.on { display: block; }
+    .drawer h2 { font-size: 15px; margin: 0 0 10px; }
+    .drawer label { display: grid; gap: 4px; margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+    .drawer input, .drawer select, .drawer textarea { width: 100%; padding: 7px 8px; }
+    .picker {
+      position: absolute;
+      top: 48px;
+      left: 140px;
+      width: min(360px, calc(100% - 24px));
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 8px;
+      display: none;
+      z-index: 6;
+      max-height: 70vh;
+      overflow: auto;
+    }
+    .picker.on { display: block; }
+    .pickitem {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .pickitem:hover, .pickitem.active { background: var(--panel-2); }
+    .pickitem .name { flex: 1; }
+    .spinner {
+      width: 12px; height: 12px;
+      border: 2px solid var(--line);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      display: none;
+      animation: spin 0.8s linear infinite;
+    }
+    .spinner.on { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #debuglog {
+      max-height: 180px;
+      overflow: auto;
+      font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      color: var(--muted);
+    }
+    #bench { display: none; max-width: 860px; margin: 0 auto 10px; }
+    #bench.on { display: block; }
+    #bench table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    #bench th, #bench td { text-align: left; padding: 4px 8px 4px 0; }
+    .empty { color: var(--muted); text-align: center; padding: 48px 16px; }
+    @media (max-width: 860px) {
+      #workspace { grid-template-columns: 1fr; }
+      #sidebar { display: none; }
+      #workspace.sidebar-open { grid-template-columns: 1fr; }
+      #workspace.sidebar-open #sidebar { display: grid; position: absolute; inset: 49px 0 0 0; z-index: 4; }
+      #metrics { display: none; }
+      .msg.user { max-width: 92%; }
+      .picker { left: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <button type="button" id="sidebartoggle" class="ghost">Chats</button>
+    <h1>Ollama chat</h1>
+    <button type="button" id="modelbtn">Select model</button>
+    <button type="button" id="comparebtn">Compare</button>
+    <button type="button" id="settingsbtn">Settings</button>
+    <button type="button" id="themebtn">Theme</button>
+    <div class="grow"></div>
+    <div id="status"><span class="dot" id="conndot"></span><span class="spinner" id="spinner"></span><span id="statusText">Connecting…</span></div>
+  </header>
+  <div id="workspace">
+    <aside id="sidebar">
+      <div class="pad">
+        <button type="button" id="newchat">New chat</button>
+        <input id="chatsearch" placeholder="Search conversations">
+      </div>
+      <div></div>
+      <div id="chatlist"></div>
+    </aside>
+    <div id="main">
+      <div id="modelbar"></div>
+      <div id="metrics"></div>
+      <div id="stage">
+        <div id="log"><div class="empty">Pick a model and send a prompt. Switching models keeps this conversation.</div></div>
+        <div id="compare" hidden></div>
+        <section id="bench">
+          <div class="composerbar"><strong>Bench results</strong><button type="button" class="tiny" id="copybench">Copy results</button></div>
+          <div id="benchbody"></div>
+        </section>
+      </div>
+      <form id="form">
+        <textarea id="prompt" placeholder="Message the model. Enter to send, Shift+Enter for a new line."></textarea>
+        <div class="presetrow" id="presets"></div>
+        <div class="composerbar">
+          <span id="promptmeta">0 chars · ~0 tokens</span>
+          <button type="button" id="paste">Paste</button>
+          <button type="button" id="stop" disabled>Stop</button>
+          <button id="send" type="submit">Send</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <div class="picker" id="picker">
+    <input id="modelsearch" placeholder="Search models">
+    <div id="modellist"></div>
+  </div>
+  <aside class="drawer" id="settings">
+    <h2>Settings</h2>
+    <label>System prompt <textarea id="systemprompt" rows="4" placeholder="Optional instructions for this conversation"></textarea></label>
+    <label>Temperature <input id="temperature" type="number" min="0" max="2" step="0.1" placeholder="auto"></label>
+    <label>Top P <input id="topp" type="number" min="0" max="1" step="0.05" placeholder="auto"></label>
+    <label>Top K <input id="topk" type="number" min="0" step="1" placeholder="auto"></label>
+    <label>Repeat penalty <input id="repeatpenalty" type="number" min="0" step="0.05" placeholder="auto"></label>
+    <label>Seed <input id="seed" type="number" step="1" placeholder="random"></label>
+    <label>Context length <input id="numctx" type="number" min="256" step="256" placeholder="model max"></label>
+    <label>Max tokens <input id="numpredict" type="number" min="1" max="8192" step="1" placeholder="auto"></label>
+    <label>Keep alive <input id="keepalive" placeholder="2m, 0, or -1"></label>
+    <label><input id="think" type="checkbox"> Think / reasoning when the model supports it</label>
+    <label><input id="autosummary" type="checkbox" checked> Auto-summarize and continue when the context window is full</label>
+    <label><input id="hotload" type="checkbox"> Keep this model loaded</label>
+    <label>Bench runs <input id="benchruns" type="number" min="1" max="5" value="3"></label>
+    <div class="composerbar">
+      <button type="button" id="resetssettings">Reset defaults</button>
+      <button type="button" id="clearsystem">Clear system prompt</button>
+      <button type="button" id="runbench">Run bench</button>
+      <button type="button" id="exportmd">Export Markdown</button>
+      <button type="button" id="exportjson">Export JSON</button>
+    </div>
+    <h2>Shortcuts</h2>
+    <p class="stats">Enter send · Shift+Enter newline · Esc stop · Ctrl+Shift+O new chat · Ctrl+K search · Ctrl+Shift+M models · Ctrl+/ shortcuts</p>
+    <h2>Debug</h2>
+    <div id="debuglog"></div>
+  </aside>
+  <script>
+    const statusEl = document.getElementById("status");
+    const statusTextEl = document.getElementById("statusText");
+    const spinnerEl = document.getElementById("spinner");
+    const connDotEl = document.getElementById("conndot");
+    const logEl = document.getElementById("log");
+    const compareEl = document.getElementById("compare");
+    const promptEl = document.getElementById("prompt");
+    const sendEl = document.getElementById("send");
+    const stopEl = document.getElementById("stop");
+    const formEl = document.getElementById("form");
+    const promptMetaEl = document.getElementById("promptmeta");
+    const modelBtn = document.getElementById("modelbtn");
+    const pickerEl = document.getElementById("picker");
+    const modelSearchEl = document.getElementById("modelsearch");
+    const modelListEl = document.getElementById("modellist");
+    const modelBarEl = document.getElementById("modelbar");
+    const settingsEl = document.getElementById("settings");
+    const chatListEl = document.getElementById("chatlist");
+    const chatSearchEl = document.getElementById("chatsearch");
+    const workspaceEl = document.getElementById("workspace");
+    const debugLogEl = document.getElementById("debuglog");
+    const benchEl = document.getElementById("bench");
+    const benchBodyEl = document.getElementById("benchbody");
+    const systemEl = document.getElementById("systemprompt");
+    const hotloadEl = document.getElementById("hotload");
+    const thinkEl = document.getElementById("think");
+    const autoSummaryEl = document.getElementById("autosummary");
+
+    const STORE = {
+      chats: "ollama-chat-conversations",
+      current: "ollama-chat-current",
+      model: "ollama-chat-model",
+      favs: "ollama-chat-favs",
+      recent: "ollama-chat-recent",
+      settings: "ollama-chat-settings",
+      theme: "ollama-chat-theme",
+      autosummary: "ollama-chat-autosummary",
+      ctxfit: "ollama-chat-ctxfit",
+    };
+
+    let chats = [];
+    let currentId = null;
+    let history = [];
+    let modelContext = [];
+    let currentModel = "";
+    let modelInfos = {};
+    let modelNames = [];
+    let busy = false;
+    let lastRun = null;
+    let hotModel = null;
+    let abortController = null;
+    let lastBenchText = "";
+    let compareMode = false;
+    let compareModels = [];
+    let followStream = true;
+    let elapsedTimer = null;
+    let stickToBottom = true;
+
+    const PRESETS = [
+      ["Ping", "Reply with the single word pong.", "8"],
+      ["Coding", "Write a short Python function that returns the nth Fibonacci number. Include a fenced code block and one sentence of explanation.", "256"],
+      ["Reasoning", "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost? Explain briefly.", "192"],
+      ["Instruction", "Reply with exactly three bullet points about why the sky looks blue. No introduction or conclusion.", "128"],
+      ["JSON", "Return only valid JSON with keys name, language, and difficulty for a tiny CLI tool. No markdown.", "128"],
+      ["Creative", "Write a six-line poem about a lighthouse in a storm.", "160"],
+      ["Long context", "", "64"],
+      ["MoE domains", "Answer in three short labeled parts.\n1. Code: a Python one-liner that reverses a string.\n2. Math: the derivative of x^3, with one sentence of working.\n3. Language: a two-line poem about a lighthouse.", "192"],
+    ];
+
+    function uid() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    }
+
+    function loadJson(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; }
+      catch (_error) { return fallback; }
+    }
+
+    function saveJson(key, value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+
+    function currentChat() {
+      return chats.find((chat) => chat.id === currentId);
+    }
+
+    function titleFromHistory() {
+      const first = history.find((item) => item.role === "user");
+      return first ? first.content.replace(/\s+/g, " ").slice(0, 42) : "New chat";
+    }
+
+    function persistChat() {
+      let chat = currentChat();
+      if (!chat) {
+        chat = { id: uid(), title: "New chat", pinned: false, archived: false, updated: Date.now(), model: currentModel, system: systemEl.value, messages: [] };
+        chats.unshift(chat);
+        currentId = chat.id;
+      }
+      chat.messages = history;
+      chat.modelContext = modelContext;
+      chat.model = currentModel;
+      chat.system = systemEl.value;
+      chat.updated = Date.now();
+      if (!chat.title || chat.title === "New chat") chat.title = titleFromHistory();
+      chats = chats.slice(0, 80);
+      saveJson(STORE.chats, chats);
+      localStorage.setItem(STORE.current, currentId);
+      renderChatList();
+    }
+
+    function applyTheme(theme) {
+      const resolved = theme === "system"
+        ? (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
+        : theme;
+      document.documentElement.dataset.theme = resolved;
+      localStorage.setItem(STORE.theme, theme);
+    }
+
+    function cycleTheme() {
+      const order = ["system", "dark", "light"];
+      const current = localStorage.getItem(STORE.theme) || "system";
+      applyTheme(order[(order.indexOf(current) + 1) % order.length]);
+      setStatus("Theme " + (localStorage.getItem(STORE.theme) || "system"));
+    }
+
+    function setStatus(text, isError) {
+      statusTextEl.textContent = text;
+      statusEl.classList.toggle("error", Boolean(isError));
+    }
+
+    function setBusy(on) {
+      busy = on;
+      sendEl.disabled = on;
+      stopEl.disabled = !on;
+      spinnerEl.classList.toggle("on", on);
+    }
+
+    function debug(line) {
+      debugLogEl.textContent += "[" + new Date().toLocaleTimeString() + "] " + line + "\n";
+      debugLogEl.scrollTop = debugLogEl.scrollHeight;
+    }
+
+    function updatePromptMeta() {
+      const text = promptEl.value;
+      const chars = text.length;
+      const tokens = text.trim() ? Math.max(1, Math.round(chars / 4)) : 0;
+      promptMetaEl.textContent = chars + " chars · ~" + tokens + " tokens";
+    }
+
+    function copyTextFallback(value) {
+      const area = document.createElement("textarea");
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      document.body.append(area);
+      area.select();
+      const ok = document.execCommand("copy");
+      area.remove();
+      if (!ok) throw new Error("copy command was rejected");
+    }
+
+    async function copyText(text, okMessage) {
+      const value = text == null ? "" : String(text);
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          try { await navigator.clipboard.writeText(value); }
+          catch (_error) { copyTextFallback(value); }
+        } else {
+          copyTextFallback(value);
+        }
+        setStatus(okMessage || "Copied");
+      } catch (error) {
+        setStatus("Copy failed: " + error, true);
+      }
+    }
+
+    async function pasteIntoPrompt() {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          const text = await navigator.clipboard.readText();
+          promptEl.value = promptEl.value ? promptEl.value + "\n" + text : text;
+          updatePromptMeta();
+          promptEl.focus();
+          setStatus("Pasted into prompt");
+          return;
+        }
+      } catch (_error) {}
+      promptEl.focus();
+      setStatus("Press Ctrl+V to paste");
+    }
+
+    function downloadFile(filename, text, type) {
+      const blob = new Blob([text], { type });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function conversationMarkdown() {
+      const lines = [];
+      if (systemEl.value.trim()) lines.push("System:\n" + systemEl.value.trim(), "");
+      for (const item of history) {
+        lines.push((item.role === "user" ? "You" : (item.model || "Assistant")) + ":\n" + item.content, "");
+      }
+      return lines.join("\n");
+    }
+
+    function fieldValue(id) {
+      return document.getElementById(id).value;
+    }
+
+    function chatOptions() {
+      const options = {};
+      if (fieldValue("temperature") !== "") options.temperature = Number(fieldValue("temperature"));
+      if (fieldValue("topp") !== "") options.top_p = Number(fieldValue("topp"));
+      if (fieldValue("topk") !== "") options.top_k = Number(fieldValue("topk"));
+      if (fieldValue("repeatpenalty") !== "") options.repeat_penalty = Number(fieldValue("repeatpenalty"));
+      if (fieldValue("seed") !== "") options.seed = Number(fieldValue("seed"));
+      options.num_ctx = contextLimit();
+      if (fieldValue("numpredict") !== "") options.num_predict = Number(fieldValue("numpredict"));
+      return options;
+    }
+
+    function modelMaxContext(model) {
+      return Number((modelInfos[model || currentModel] || {}).context_length) || 0;
+    }
+
+    function fittedContext(model) {
+      const fitted = Number((loadJson(STORE.ctxfit, {})[model || currentModel]) || 0);
+      return fitted || 0;
+    }
+
+    function saveFittedContext(model, value) {
+      const all = loadJson(STORE.ctxfit, {});
+      all[model] = value;
+      saveJson(STORE.ctxfit, all);
+    }
+
+    function reducedContext(current) {
+      if (current > 32768) return 32768;
+      if (current > 16384) return 16384;
+      return Math.max(2048, Math.floor(current / 2));
+    }
+
+    function memoryOrContextError(error) {
+      const text = String(error || "").toLowerCase();
+      return ["memory", "oom", "vram", "allocate", "kv cache", "out of memory", "failed to allocate", "context", "cuda", "hip"].some((part) => text.includes(part));
+    }
+
+    function saveModelSettings() {
+      if (!currentModel) return;
+      const all = loadJson(STORE.settings, {});
+      all[currentModel] = {
+        temperature: fieldValue("temperature"),
+        topp: fieldValue("topp"),
+        topk: fieldValue("topk"),
+        repeatpenalty: fieldValue("repeatpenalty"),
+        seed: fieldValue("seed"),
+        numctx: fieldValue("numctx"),
+        numpredict: fieldValue("numpredict"),
+        keepalive: fieldValue("keepalive"),
+        think: thinkEl.checked,
+      };
+      saveJson(STORE.settings, all);
+    }
+
+    function loadModelSettings(model) {
+      const saved = (loadJson(STORE.settings, {})[model]) || {};
+      for (const id of ["temperature", "topp", "topk", "repeatpenalty", "seed", "numctx", "numpredict", "keepalive"]) {
+        document.getElementById(id).value = saved[id] || "";
+      }
+      thinkEl.checked = Boolean(saved.think);
+      if (!fieldValue("numctx")) document.getElementById("numctx").value = String(fittedContext(model) || modelMaxContext(model) || "");
+    }
+
+    function resetSettings() {
+      for (const id of ["temperature", "topp", "topk", "repeatpenalty", "seed", "numctx", "numpredict", "keepalive"]) {
+        document.getElementById(id).value = "";
+      }
+      thinkEl.checked = false;
+      autoSummaryEl.checked = true;
+      localStorage.setItem(STORE.autosummary, "1");
+      const fitted = loadJson(STORE.ctxfit, {});
+      delete fitted[currentModel];
+      saveJson(STORE.ctxfit, fitted);
+      document.getElementById("numctx").value = String(modelMaxContext() || "");
+      saveModelSettings();
+      setStatus("Settings reset");
+    }
+
+    function autoSummaryOn() {
+      return autoSummaryEl.checked;
+    }
+
+    function contextLimit() {
+      const override = Number(fieldValue("numctx"));
+      if (override) return override;
+      return fittedContext() || modelMaxContext() || 4096;
+    }
+
+    function estimateTokens(messages) {
+      const text = messages.map((item) => item.content || "").join("\n");
+      return Math.max(1, Math.ceil(text.length / 4));
+    }
+
+    function conversationMessages(items) {
+      return items
+        .filter((item) => item.role === "user" || item.role === "assistant")
+        .map((item) => ({ role: item.role, content: item.content || "" }));
+    }
+
+    function outboundMessages() {
+      return conversationMessages(modelContext.length ? modelContext : history);
+    }
+
+    function doneReason(run) {
+      return (run && run.finalEvent && run.finalEvent.done_reason) || "";
+    }
+
+    function hitPredictLimit(run) {
+      const predict = fieldValue("numpredict");
+      return Boolean(predict) && run && run.evalCount != null && run.evalCount >= Number(predict);
+    }
+
+    function hitContextLimit(run) {
+      if (!run) return false;
+      const limit = contextLimit();
+      const used = run.contextUsed;
+      if (used != null && used >= Math.max(limit - 16, Math.floor(limit * 0.98))) return true;
+      return doneReason(run) === "length" && !hitPredictLimit(run);
+    }
+
+    function promptWasTruncated(run, messages) {
+      if (!run || run.promptCount == null) return false;
+      const estimated = estimateTokens(payloadMessages(messages));
+      return estimated >= run.promptCount + 48 && estimated >= Math.floor(contextLimit() * 0.85);
+    }
+
+    function needsCompact(run, messages) {
+      return hitContextLimit(run) || promptWasTruncated(run, messages);
+    }
+
+    function contextError(error) {
+      const text = String(error || "").toLowerCase();
+      return text.includes("context") || text.includes("too long") || text.includes("exceed");
+    }
+
+    function historyTranscript(items) {
+      return conversationMessages(items)
+        .map((item) => (item.role === "user" ? "User: " : "Assistant: ") + item.content)
+        .join("\n\n");
+    }
+
+    function splitText(text, maxChars) {
+      const chunks = [];
+      let rest = text;
+      while (rest.length > maxChars) {
+        let cut = rest.lastIndexOf("\n\n", maxChars);
+        if (cut < maxChars * 0.5) cut = maxChars;
+        chunks.push(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+      if (rest.trim()) chunks.push(rest);
+      return chunks;
+    }
+
+    function gib(bytes) { return (bytes / (1024 ** 3)).toFixed(1) + " GiB"; }
+
+    function metricCard(label, value) {
+      const wrap = document.createElement("div");
+      wrap.className = "metric";
+      wrap.innerHTML = '<span class="label"></span><div class="value"></div>';
+      wrap.querySelector(".label").textContent = label;
+      wrap.querySelector(".value").textContent = value;
+      return wrap;
+    }
+
+    function renderMetrics(data) {
+      const cards = [];
+      if (data.cpu_percent != null) cards.push(metricCard("CPU", data.cpu_percent.toFixed(0) + "%"));
+      if (data.memory && data.memory.total_bytes) cards.push(metricCard("RAM", gib(data.memory.used_bytes) + " / " + gib(data.memory.total_bytes)));
+      if (data.gpu) {
+        if (data.gpu.busy_percent != null) cards.push(metricCard("GPU", data.gpu.busy_percent + "%"));
+        if (data.gpu.vram_total_bytes) cards.push(metricCard("VRAM", gib(data.gpu.vram_used_bytes || 0) + " / " + gib(data.gpu.vram_total_bytes)));
+      }
+      const loaded = (data.loaded_models || []).map((m) => m.name).filter(Boolean);
+      cards.push(metricCard("Loaded", loaded.length ? loaded.join(", ") : "none"));
+      if (lastRun) {
+        if (lastRun.ttftS != null) cards.push(metricCard("TTFT", lastRun.ttftS.toFixed(2) + " s"));
+        if (lastRun.genTokS != null) cards.push(metricCard("Gen tok/s", lastRun.genTokS.toFixed(1)));
+      }
+      document.getElementById("metrics").replaceChildren(...cards);
+    }
+
+    async function refreshMetrics() {
+      try {
+        const response = await fetch("/api/metrics");
+        if (!response.ok) throw new Error("metrics");
+        connDotEl.className = "dot on";
+        renderMetrics(await response.json());
+      } catch (_error) {
+        connDotEl.className = "dot off";
+      }
+    }
+
+    function rate(count, durationNs) {
+      if (!count || !durationNs) return null;
+      return count / (durationNs / 1e9);
+    }
+
+    function escapeHtml(text) {
+      return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    }
+
+    function highlightCode(code) {
+      const escaped = escapeHtml(code);
+      return escaped
+        .replace(/(\/\/.*$|#.*$)/gm, '<span class="hl-cm">$1</span>')
+        .replace(/(&quot;.*?&quot;|'.*?')/g, '<span class="hl-str">$1</span>')
+        .replace(/\b(def|class|return|if|else|elif|for|while|import|from|const|let|function|async|await|try|except|catch|in|and|or|not)\b/g, '<span class="hl-kw">$1</span>')
+        .replace(/\b(\d+(?:\.\d+)?)\b/g, '<span class="hl-num">$1</span>');
+    }
+
+    function renderInline(text) {
+      return escapeHtml(text)
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    }
+
+    function renderMarkdown(src) {
+      const fences = [];
+      const text = src.replace(/```([^\n]*)\n?([\s\S]*?)```/g, (_, _lang, code) => {
+        const index = fences.length;
+        fences.push("<pre><code>" + highlightCode(code.replace(/\n$/, "")) + "</code></pre>");
+        return "\u0000FENCE" + index + "\u0000";
+      });
+      const out = [];
+      let listType = null;
+      const closeList = () => {
+        if (!listType) return;
+        out.push(listType === "ul" ? "</ul>" : "</ol>");
+        listType = null;
+      };
+      const lines = text.split("\n");
+      const nextContent = (from) => {
+        let index = from;
+        while (index < lines.length && !lines[index].trim()) index += 1;
+        return index;
+      };
+      const isTableSep = (row) => /^\s*\|?\s*:?-{3,}/.test(row);
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const fence = line.match(/^\u0000FENCE(\d+)\u0000$/);
+        if (fence) { closeList(); out.push(fences[Number(fence[1])]); continue; }
+        const sepAt = nextContent(i + 1);
+        if (line.includes("|") && sepAt < lines.length && isTableSep(lines[sepAt])) {
+          closeList();
+          const split = (row) => row.replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+          const headers = split(line);
+          i = sepAt;
+          out.push("<table><thead><tr>" + headers.map((cell) => "<th>" + renderInline(cell) + "</th>").join("") + "</tr></thead><tbody>");
+          let rowAt = nextContent(i + 1);
+          while (rowAt < lines.length && lines[rowAt].includes("|") && !isTableSep(lines[rowAt])) {
+            i = rowAt;
+            out.push("<tr>" + split(lines[i]).map((cell) => "<td>" + renderInline(cell) + "</td>").join("") + "</tr>");
+            rowAt = nextContent(i + 1);
+          }
+          out.push("</tbody></table>");
+          continue;
+        }
+        const heading = line.match(/^(#{1,3})\s+(.*)$/);
+        if (heading) { closeList(); out.push("<h" + heading[1].length + ">" + renderInline(heading[2]) + "</h" + heading[1].length + ">"); continue; }
+        const ul = line.match(/^\s*[-*]\s+(.*)$/);
+        if (ul) {
+          if (listType !== "ul") { closeList(); out.push("<ul>"); listType = "ul"; }
+          out.push("<li>" + renderInline(ul[1]) + "</li>");
+          continue;
+        }
+        const ol = line.match(/^\s*\d+\.\s+(.*)$/);
+        if (ol) {
+          if (listType !== "ol") { closeList(); out.push("<ol>"); listType = "ol"; }
+          out.push("<li>" + renderInline(ol[1]) + "</li>");
+          continue;
+        }
+        const quote = line.match(/^>\s?(.*)$/);
+        if (quote) { closeList(); out.push("<blockquote>" + renderInline(quote[1]) + "</blockquote>"); continue; }
+        closeList();
+        if (!line.trim()) continue;
+        out.push("<p>" + renderInline(line) + "</p>");
+      }
+      closeList();
+      return out.join("");
+    }
+
+    function addCodeCopyButtons(body) {
+      for (const pre of body.querySelectorAll("pre")) {
+        if (pre.parentElement && pre.parentElement.classList.contains("codeblock")) continue;
+        const wrap = document.createElement("div");
+        wrap.className = "codeblock";
+        pre.replaceWith(wrap);
+        wrap.append(pre);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tiny";
+        button.textContent = "Copy";
+        button.addEventListener("click", () => copyText(pre.innerText, "Copied code"));
+        wrap.append(button);
+      }
+    }
+
+    function setFormatted(body, text) {
+      body.classList.add("formatted");
+      body.innerHTML = renderMarkdown(text);
+      addCodeCopyButtons(body);
+    }
+
+    function nearBottom() {
+      const stage = document.getElementById("stage");
+      return stage.scrollHeight - stage.scrollTop - stage.clientHeight < 90;
+    }
+
+    function maybeScroll() {
+      if (!stickToBottom) return;
+      const stage = document.getElementById("stage");
+      stage.scrollTop = stage.scrollHeight;
+    }
+
+    function formatStats(run) {
+      if (!run) return "";
+      const parts = [];
+      if (run.ttftS != null) parts.push("TTFT " + run.ttftS.toFixed(2) + "s");
+      if (run.wallS != null) parts.push(run.wallS.toFixed(2) + "s");
+      if (run.promptCount != null) parts.push("prompt " + run.promptCount);
+      if (run.evalCount != null) parts.push(run.evalCount + " tok");
+      if (run.genTokS != null) parts.push(run.genTokS.toFixed(1) + " tok/s");
+      if (run.promptCount != null && run.evalCount != null) parts.push("total " + (run.promptCount + run.evalCount));
+      if (run.contextUsed != null) parts.push("ctx " + run.contextUsed);
+      if (run.stopped) parts.push("stopped");
+      return parts.join(" · ");
+    }
+
+    function addMessage(item, index) {
+      const wrap = document.createElement("div");
+      wrap.className = "msg " + item.role;
+      wrap.dataset.index = String(index);
+      wrap.dataset.raw = item.content || "";
+      const head = document.createElement("div");
+      head.className = "msghead";
+      const label = document.createElement("span");
+      label.className = "role";
+      label.textContent = item.role === "user" ? "You" : item.role === "summary" ? "Context summary" : (item.model || "Assistant");
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const addBtn = (text, fn) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tiny";
+        button.textContent = text;
+        button.addEventListener("click", fn);
+        actions.append(button);
+      };
+      addBtn("Copy", () => copyText(wrap.dataset.raw, "Copied message"));
+      if (item.role === "user") addBtn("Edit", () => editFrom(index));
+      if (item.role === "assistant") {
+        addBtn("Regen", () => regenerateFrom(index));
+        addBtn("Continue", () => continueFrom(index));
+        addBtn("Stats", () => {
+          stats.hidden = !stats.hidden;
+        });
+        addBtn("Raw", () => {
+          raw.hidden = !raw.hidden;
+          body.hidden = !raw.hidden;
+        });
+      }
+      head.append(label, actions);
+      const thinking = document.createElement("div");
+      thinking.className = "thinking";
+      if (item.thinking) thinking.textContent = item.thinking;
+      const body = document.createElement("div");
+      body.className = "body";
+      if (item.content) setFormatted(body, item.content);
+      const raw = document.createElement("div");
+      raw.className = "rawbox";
+      raw.hidden = true;
+      raw.textContent = item.content || "";
+      const stats = document.createElement("div");
+      stats.className = "stats";
+      stats.hidden = true;
+      stats.textContent = formatStats(item.stats);
+      wrap.append(head, thinking, body, raw, stats);
+      logEl.append(wrap);
+      return { wrap, body, stats, thinking, raw };
+    }
+
+    function renderConversation() {
+      compareEl.hidden = true;
+      logEl.hidden = false;
+      logEl.replaceChildren();
+      if (!history.length) {
+        logEl.innerHTML = '<div class="empty">Pick a model and send a prompt. Switching models keeps this conversation.</div>';
+        return;
+      }
+      history.forEach((item, index) => addMessage(item, index));
+      stickToBottom = true;
+      maybeScroll();
+    }
+
+    function renderChatList() {
+      const query = chatSearchEl.value.trim().toLowerCase();
+      const items = chats
+        .filter((chat) => !chat.archived)
+        .filter((chat) => !query || (chat.title + " " + chat.messages.map((m) => m.content).join(" ")).toLowerCase().includes(query))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updated - a.updated);
+      chatListEl.replaceChildren();
+      for (const chat of items) {
+        const row = document.createElement("div");
+        row.className = "chatitem" + (chat.id === currentId ? " active" : "");
+        row.innerHTML = '<div><div class="title"></div><div class="meta"></div></div>';
+        row.querySelector(".title").textContent = (chat.pinned ? "★ " : "") + chat.title;
+        row.querySelector(".meta").textContent = (chat.model || "") + " · " + new Date(chat.updated).toLocaleString();
+        row.addEventListener("click", () => openChat(chat.id));
+        const menu = document.createElement("div");
+        menu.className = "menu";
+        const pin = document.createElement("button");
+        pin.type = "button";
+        pin.className = "tiny";
+        pin.textContent = chat.pinned ? "Unpin" : "Pin";
+        pin.addEventListener("click", (event) => {
+          event.stopPropagation();
+          chat.pinned = !chat.pinned;
+          persistChat();
+        });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "tiny";
+        del.textContent = "Delete";
+        del.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (!confirm("Delete this conversation?")) return;
+          chats = chats.filter((item) => item.id !== chat.id);
+          saveJson(STORE.chats, chats);
+          if (currentId === chat.id) newChat();
+          else renderChatList();
+        });
+        menu.append(pin, del);
+        row.append(menu);
+        chatListEl.append(row);
+      }
+    }
+
+    function openChat(id) {
+      const chat = chats.find((item) => item.id === id);
+      if (!chat) return;
+      currentId = chat.id;
+      history = chat.messages || [];
+      modelContext = chat.modelContext || [];
+      lastRun = [...history].reverse().find((item) => item.role === "assistant" && item.stats) || null;
+      if (lastRun) lastRun = lastRun.stats;
+      systemEl.value = chat.system || "";
+      if (chat.model) {
+        currentModel = chat.model;
+        if (modelNames.includes(chat.model)) selectModel(chat.model, false);
+      }
+      renderConversation();
+      renderChatList();
+      promptEl.focus();
+    }
+
+    function newChat() {
+      if (history.length) persistChat();
+      currentId = uid();
+      history = [];
+      modelContext = [];
+      lastRun = null;
+      chats.unshift({ id: currentId, title: "New chat", pinned: false, archived: false, updated: Date.now(), model: currentModel, system: systemEl.value, messages: [], modelContext: [] });
+      renderConversation();
+      persistChat();
+      promptEl.focus();
+      setStatus("New chat");
+    }
+
+    function modelLabel(name) {
+      const info = modelInfos[name];
+      if (!info) return name;
+      return info.moe ? name + " · MoE " + (info.expert_count || "?") + "/" + (info.expert_used_count || "?") : name;
+    }
+
+    function renderModelBar() {
+      const info = modelInfos[currentModel] || {};
+      const cards = [];
+      cards.push(metricCard("Model", currentModel || "none"));
+      const kind = document.createElement("div");
+      kind.className = "metric";
+      kind.innerHTML = '<span class="label">Type</span><div class="value"></div>';
+      const badge = document.createElement("span");
+      badge.className = "badge" + (info.moe ? " moe" : "");
+      badge.textContent = info.moe ? "MoE" : "Dense";
+      kind.querySelector(".value").append(badge);
+      cards.push(kind);
+      if (info.parameter_size) cards.push(metricCard("Params", info.parameter_size));
+      if (info.quantization) cards.push(metricCard("Quant", info.quantization));
+      cards.push(metricCard("Context", String(contextLimit())));
+      if (info.moe) {
+        cards.push(metricCard("Experts", String(info.expert_count || "?")));
+        cards.push(metricCard("Used / token", String(info.expert_used_count || "?")));
+      }
+      modelBarEl.replaceChildren(...cards);
+      modelBtn.textContent = currentModel ? modelLabel(currentModel) : "Select model";
+    }
+
+    function favs() { return loadJson(STORE.favs, []); }
+    function recents() { return loadJson(STORE.recent, []); }
+
+    function rememberRecent(name) {
+      const next = [name, ...recents().filter((item) => item !== name)].slice(0, 6);
+      saveJson(STORE.recent, next);
+    }
+
+    function renderModelPicker() {
+      const query = modelSearchEl.value.trim().toLowerCase();
+      const fav = favs();
+      const recent = recents();
+      const names = modelNames.filter((name) => !query || name.toLowerCase().includes(query) || modelLabel(name).toLowerCase().includes(query));
+      const ordered = [
+        ...names.filter((name) => fav.includes(name)),
+        ...names.filter((name) => !fav.includes(name) && recent.includes(name)),
+        ...names.filter((name) => !fav.includes(name) && !recent.includes(name)),
+      ];
+      modelListEl.replaceChildren();
+      for (const name of ordered) {
+        const row = document.createElement("div");
+        row.className = "pickitem" + (name === currentModel ? " active" : "");
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.setAttribute("aria-label", modelLabel(name));
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = compareModels.includes(name);
+        check.title = "Include in compare";
+        check.addEventListener("click", (event) => event.stopPropagation());
+        check.addEventListener("change", () => {
+          compareModels = check.checked ? [...new Set([...compareModels, name])] : compareModels.filter((item) => item !== name);
+        });
+        const label = document.createElement("div");
+        label.className = "name";
+        label.textContent = modelLabel(name);
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "tiny";
+        star.textContent = fav.includes(name) ? "★" : "☆";
+        star.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const next = fav.includes(name) ? fav.filter((item) => item !== name) : [...fav, name];
+          saveJson(STORE.favs, next);
+          renderModelPicker();
+        });
+        row.append(check, label, star);
+        row.addEventListener("click", () => {
+          selectModel(name, true);
+          pickerEl.classList.remove("on");
+        });
+        modelListEl.append(row);
+      }
+    }
+
+    function selectModel(name, announce) {
+      if (!name) return;
+      currentModel = name;
+      localStorage.setItem(STORE.model, name);
+      rememberRecent(name);
+      loadModelSettings(name);
+      renderModelBar();
+      renderModelPicker();
+      persistChat();
+      if (announce) {
+        setStatus(history.length ? "Continuing with " + name : name);
+        debug("model switched to " + name + " without clearing chat");
+      }
+      if (hotloadEl.checked) applyHotLoad(name);
+    }
+
+    async function loadModels() {
+      setStatus("Loading models…");
+      const response = await fetch("/api/tags");
+      if (!response.ok) throw new Error("Ollama is not reachable");
+      const data = await response.json();
+      modelNames = (data.models || []).map((item) => item.name).sort();
+      try {
+        const infoResponse = await fetch("/api/modelinfo");
+        if (infoResponse.ok) {
+          const infoData = await infoResponse.json();
+          modelInfos = {};
+          for (const info of infoData.models || []) modelInfos[info.name] = info;
+        }
+      } catch (_error) {}
+      connDotEl.className = "dot on";
+      const previous = currentModel || localStorage.getItem(STORE.model) || modelNames[0] || "";
+      renderModelPicker();
+      if (previous && modelNames.includes(previous)) selectModel(previous, false);
+      else if (modelNames.length) selectModel(modelNames[0], false);
+      setStatus(modelNames.length ? modelNames.length + " models ready" : "No models found");
+    }
+
+    function payloadMessages(messages) {
+      const system = systemEl.value.trim();
+      return system ? [{ role: "system", content: system }, ...messages] : messages;
+    }
+
+    function contextLimitFor(model) {
+      if (!model || model === currentModel) return contextLimit();
+      const saved = Number((((loadJson(STORE.settings, {})[model]) || {}).numctx) || 0);
+      if (saved) return saved;
+      return fittedContext(model) || modelMaxContext(model) || 4096;
+    }
+
+    function applyReducedContext(model, next) {
+      saveFittedContext(model, next);
+      if (!model || model === currentModel) {
+        document.getElementById("numctx").value = String(next);
+        saveModelSettings();
+      }
+      setStatus("Context reduced to " + next + " after a load or memory issue");
+      debug("reduced context for " + model + " to " + next);
+    }
+
+    async function streamChat(messages, hooks, modelName, opts) {
+      const model = modelName || currentModel;
+      let lastError = null;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        try {
+          return await streamChatOnce(messages, hooks, model, opts);
+        } catch (error) {
+          lastError = error;
+          if ((error && error.name === "AbortError") || !memoryOrContextError(error)) throw error;
+          const current = (opts && opts.options && opts.options.num_ctx) || contextLimitFor(model);
+          const next = reducedContext(current);
+          if (next >= current) throw error;
+          applyReducedContext(model, next);
+          if (opts && opts.options) opts = { ...opts, options: { ...opts.options, num_ctx: next } };
+        }
+      }
+      throw lastError;
+    }
+
+    async function streamChatOnce(messages, hooks, modelName, opts) {
+      const extra = opts || {};
+      const model = modelName || currentModel;
+      const payload = { model, messages: extra.skipSystem ? messages : payloadMessages(messages), stream: true };
+      const options = { ...chatOptions(), num_ctx: contextLimitFor(model), ...(extra.options || {}) };
+      if (Object.keys(options).length) payload.options = options;
+      if (thinkEl.checked) payload.think = true;
+      const keepAlive = fieldValue("keepalive").trim();
+      if (hotloadEl.checked) payload.keep_alive = -1;
+      else if (keepAlive) payload.keep_alive = keepAlive === "-1" ? -1 : keepAlive;
+      abortController = new AbortController();
+      const started = performance.now();
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: abortController.signal,
+      });
+      if (!response.ok || !response.body) {
+        let detail = "";
+        try { detail = await response.text(); } catch (_error) {}
+        throw new Error(detail || ("Chat request failed (" + response.status + ")"));
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let content = "";
+      let thinking = "";
+      let finalEvent = null;
+      let firstTokenAt = null;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const event = JSON.parse(line);
+          if (event.error) throw new Error(event.error);
+          const message = event.message || {};
+          if (message.thinking) {
+            thinking += message.thinking;
+            if (hooks.onThinking) hooks.onThinking(thinking);
+          }
+          if (message.content) {
+            if (firstTokenAt == null) firstTokenAt = performance.now();
+            content += message.content;
+            if (hooks.onContent) hooks.onContent(content);
+          }
+          if (event.done) finalEvent = event;
+        }
+      }
+      const wallS = (performance.now() - started) / 1000;
+      return {
+        content,
+        thinking,
+        finalEvent,
+        ttftS: firstTokenAt == null ? null : (firstTokenAt - started) / 1000,
+        wallS,
+        genTokS: finalEvent ? rate(finalEvent.eval_count, finalEvent.eval_duration) : null,
+        promptTokS: finalEvent ? rate(finalEvent.prompt_eval_count, finalEvent.prompt_eval_duration) : null,
+        evalCount: finalEvent ? (finalEvent.eval_count || 0) : null,
+        promptCount: finalEvent ? (finalEvent.prompt_eval_count || 0) : null,
+        totalS: finalEvent && finalEvent.total_duration ? finalEvent.total_duration / 1e9 : wallS,
+        contextUsed: finalEvent && finalEvent.prompt_eval_count != null ? ((finalEvent.prompt_eval_count || 0) + (finalEvent.eval_count || 0)) : null,
+        doneReason: finalEvent ? (finalEvent.done_reason || "") : "",
+        stopped: false,
+      };
+    }
+
+    async function summarizeForContinue() {
+      const limit = contextLimit();
+      const budgetChars = Math.max(800, Math.floor(limit * 0.55) * 4);
+      const summaryTokens = Math.min(700, Math.max(128, Math.floor(limit / 8)));
+      const transcript = historyTranscript(history);
+      const chunks = splitText(transcript, budgetChars);
+      const partials = [];
+      setStatus("Context full · summarizing…");
+      debug("auto-summarize chunks=" + chunks.length + " limit=" + limit);
+      for (let i = 0; i < chunks.length; i += 1) {
+        const run = await streamChat(
+          [{
+            role: "user",
+            content: "Write a factual summary of the conversation chunk below so the chat can continue after the context window filled. Do not invent new topics. Keep the user's requests, names, facts, decisions, constraints, and unresolved questions. Be concise.\n\n" + chunks[i],
+          }],
+          {},
+          currentModel,
+          { skipSystem: true, options: { num_predict: summaryTokens } },
+        );
+        partials.push(run.content.trim());
+      }
+      let summary = partials.filter(Boolean).join("\n\n");
+      if (partials.length > 1) {
+        const combined = await streamChat(
+          [{
+            role: "user",
+            content: "Combine these conversation summaries into one concise factual continuation summary. Do not invent new topics. Keep the user's requests, names, facts, decisions, constraints, and unresolved questions.\n\n" + summary,
+          }],
+          {},
+          currentModel,
+          { skipSystem: true, options: { num_predict: summaryTokens } },
+        );
+        summary = combined.content.trim() || summary;
+      }
+      if (!summary) throw new Error("Could not summarize the conversation");
+      history.push({ role: "summary", content: summary, model: currentModel });
+      modelContext = [
+        { role: "user", content: "Conversation summary after the context window filled:\n" + summary },
+        { role: "assistant", content: "Understood. I will continue from that summary." },
+      ];
+      if (lastRun) {
+        lastRun = {
+          ...lastRun,
+          contextUsed: estimateTokens(modelContext),
+          doneReason: "stop",
+          finalEvent: { ...(lastRun.finalEvent || {}), done_reason: "stop" },
+        };
+      }
+      persistChat();
+      renderConversation();
+      return summary;
+    }
+
+    async function compactIfNeeded(force) {
+      if (!autoSummaryOn()) return false;
+      const outbound = outboundMessages();
+      const tooBig = estimateTokens(payloadMessages(outbound)) >= Math.floor(contextLimit() * 0.92);
+      if (!force && !tooBig && !hitContextLimit(lastRun)) return false;
+      await summarizeForContinue();
+      return true;
+    }
+
+    function startElapsed() {
+      const started = Date.now();
+      clearInterval(elapsedTimer);
+      elapsedTimer = setInterval(() => {
+        setStatus("Generating · " + ((Date.now() - started) / 1000).toFixed(1) + "s");
+      }, 200);
+    }
+
+    async function sendChat(reuseText) {
+      const text = reuseText || promptEl.value.trim();
+      if (!text || !currentModel || busy) return;
+      if (compareMode) {
+        await runCompare(text);
+        return;
+      }
+      setBusy(true);
+      if (!reuseText) promptEl.value = "";
+      updatePromptMeta();
+      history.push({ role: "user", content: text });
+      if (modelContext.length) modelContext.push({ role: "user", content: text });
+      renderConversation();
+      startElapsed();
+      debug("chat start model=" + currentModel);
+      try {
+        if (await compactIfNeeded(false)) {
+          modelContext.push({ role: "user", content: text });
+        }
+        const streamInto = (view, prefix) => ({
+          onThinking(nextThinking) { view.thinking.textContent = nextThinking; maybeScroll(); },
+          onContent(next) {
+            const shown = prefix + next;
+            view.wrap.dataset.raw = shown;
+            view.body.classList.remove("formatted");
+            view.body.textContent = shown;
+            maybeScroll();
+          },
+        });
+        let assistantView = addMessage({ role: "assistant", content: "", model: currentModel }, history.length);
+        let requestMessages = outboundMessages();
+        let run = await streamChat(requestMessages, streamInto(assistantView, ""));
+        let content = run.content;
+        let thinking = run.thinking;
+        const assistantItem = { role: "assistant", content, thinking, model: currentModel, stats: run };
+        history.push(assistantItem);
+        lastRun = run;
+        let compactPasses = 0;
+        while (autoSummaryOn() && needsCompact(run, requestMessages) && compactPasses < 2) {
+          compactPasses += 1;
+          const truncatedPrompt = promptWasTruncated(run, requestMessages);
+          const truncated = truncatedPrompt || (doneReason(run) === "length" && !hitPredictLimit(run));
+          await summarizeForContinue();
+          if (!truncated) break;
+          modelContext.push({ role: "user", content: text });
+          if (!truncatedPrompt && content) modelContext.push({ role: "assistant", content });
+          assistantView = addMessage({ role: "assistant", content: truncatedPrompt ? "" : content, model: currentModel }, history.length);
+          requestMessages = outboundMessages();
+          const continued = await streamChat(requestMessages, streamInto(assistantView, truncatedPrompt ? "" : content));
+          content = truncatedPrompt ? continued.content : content + continued.content;
+          thinking = continued.thinking || thinking;
+          run = continued;
+          assistantItem.content = content;
+          assistantItem.thinking = thinking;
+          assistantItem.stats = run;
+          lastRun = run;
+        }
+        if (modelContext.length) {
+          const last = modelContext[modelContext.length - 1];
+          if (last && last.role === "assistant" && last.content !== "Understood. I will continue from that summary.") last.content = content;
+          else if (!last || last.role === "user") modelContext.push({ role: "assistant", content });
+        }
+        renderConversation();
+        persistChat();
+        await refreshMetrics();
+        setStatus(modelContext.length ? currentModel + " · summarized context" : currentModel);
+      } catch (error) {
+        const partial = [...document.querySelectorAll(".msg.assistant")].pop();
+        const partialText = partial ? (partial.dataset.raw || "") : "";
+        if (error && error.name === "AbortError") {
+          if (partialText) history.push({ role: "assistant", content: partialText, model: currentModel, stats: { stopped: true } });
+          renderConversation();
+          persistChat();
+          setStatus("Stopped");
+        } else if (autoSummaryOn() && contextError(error)) {
+          try {
+            await summarizeForContinue();
+            modelContext.push({ role: "user", content: text });
+            const assistantView = addMessage({ role: "assistant", content: "", model: currentModel }, history.length);
+            const run = await streamChat(outboundMessages(), {
+              onThinking(thinking) { assistantView.thinking.textContent = thinking; maybeScroll(); },
+              onContent(content) {
+                assistantView.wrap.dataset.raw = content;
+                assistantView.body.classList.remove("formatted");
+                assistantView.body.textContent = content;
+                maybeScroll();
+              },
+            });
+            history.push({ role: "assistant", content: run.content, thinking: run.thinking, model: currentModel, stats: run });
+            modelContext.push({ role: "assistant", content: run.content });
+            lastRun = run;
+            renderConversation();
+            persistChat();
+            setStatus(currentModel + " · summarized context");
+          } catch (retryError) {
+            setStatus(String(retryError), true);
+          }
+        } else {
+          if (partial) {
+            const body = partial.querySelector(".body");
+            if (body) body.textContent = String(error);
+          }
+          setStatus(String(error), true);
+        }
+      } finally {
+        clearInterval(elapsedTimer);
+        abortController = null;
+        setBusy(false);
+        promptEl.focus();
+      }
+    }
+
+    function editFrom(index) {
+      const item = history[index];
+      if (!item || item.role !== "user" || busy) return;
+      promptEl.value = item.content;
+      history = history.slice(0, index);
+      modelContext = [];
+      lastRun = null;
+      renderConversation();
+      persistChat();
+      updatePromptMeta();
+      promptEl.focus();
+    }
+
+    async function regenerateFrom(index) {
+      if (busy) return;
+      const previous = history[index - 1];
+      if (!previous || previous.role !== "user") return;
+      history = history.slice(0, index - 1);
+      modelContext = [];
+      lastRun = null;
+      renderConversation();
+      await sendChat(previous.content);
+    }
+
+    async function continueFrom(index) {
+      if (busy) return;
+      const item = history[index];
+      if (!item || item.role !== "assistant") return;
+      setBusy(true);
+      startElapsed();
+      try {
+        if (autoSummaryOn() && (needsCompact(item.stats, conversationMessages(history)) || hitContextLimit(lastRun))) {
+          await summarizeForContinue();
+          const lastUser = [...history].reverse().find((entry) => entry.role === "user");
+          if (lastUser) modelContext.push({ role: "user", content: lastUser.content });
+          modelContext.push({ role: "assistant", content: item.content });
+        }
+        const view = addMessage({ role: "assistant", content: item.content, model: currentModel }, history.length);
+        const continueMessages = modelContext.length
+          ? outboundMessages()
+          : [...conversationMessages(history), { role: "assistant", content: item.content }];
+        const run = await streamChat(continueMessages, {
+          onContent(content) {
+            view.body.textContent = item.content + content;
+            view.wrap.dataset.raw = item.content + content;
+            maybeScroll();
+          },
+        });
+        item.content += run.content;
+        item.stats = run;
+        lastRun = run;
+        if (modelContext.length) {
+          const last = modelContext[modelContext.length - 1];
+          if (last && last.role === "assistant") last.content = item.content;
+        }
+        if (autoSummaryOn() && needsCompact(run, conversationMessages(history))) await summarizeForContinue();
+        renderConversation();
+        persistChat();
+        setStatus("Continued");
+      } catch (error) {
+        setStatus(String(error), true);
+      } finally {
+        clearInterval(elapsedTimer);
+        abortController = null;
+        setBusy(false);
+      }
+    }
+
+    async function runCompare(text) {
+      const models = compareModels.length >= 2 ? compareModels : [currentModel, ...modelNames.filter((name) => name !== currentModel)].slice(0, 2);
+      if (models.length < 2) {
+        setStatus("Pick at least two models to compare", true);
+        return;
+      }
+      setBusy(true);
+      promptEl.value = "";
+      updatePromptMeta();
+      logEl.hidden = true;
+      compareEl.hidden = false;
+      compareEl.replaceChildren();
+      const columns = {};
+      for (const model of models) {
+        const col = document.createElement("div");
+        col.className = "col";
+        col.innerHTML = '<div class="msghead"><span class="role"></span><div class="actions"></div></div><div class="thinking"></div><div class="body"></div><div class="stats"></div>';
+        col.querySelector(".role").textContent = modelLabel(model);
+        const copy = document.createElement("button");
+        copy.type = "button";
+        copy.className = "tiny";
+        copy.textContent = "Copy";
+        copy.addEventListener("click", () => copyText(col.dataset.raw || "", "Copied " + model));
+        const use = document.createElement("button");
+        use.type = "button";
+        use.className = "tiny";
+        use.textContent = "Continue with this";
+        use.addEventListener("click", () => {
+          compareMode = false;
+          document.getElementById("comparebtn").textContent = "Compare";
+          selectModel(model, false);
+          history = [{ role: "user", content: text }, { role: "assistant", content: col.dataset.raw || "", model, stats: col._stats }];
+          modelContext = [];
+          renderConversation();
+          persistChat();
+        });
+        col.querySelector(".actions").append(copy, use);
+        compareEl.append(col);
+        columns[model] = col;
+      }
+      startElapsed();
+      try {
+        for (const model of models) {
+          setStatus("Comparing " + model);
+          const col = columns[model];
+          const run = await streamChat([{ role: "user", content: text }], {
+            onThinking(thinking) { col.querySelector(".thinking").textContent = thinking; },
+            onContent(content) {
+              col.dataset.raw = content;
+              col.querySelector(".body").textContent = content;
+            },
+          }, model, { options: { num_ctx: contextLimitFor(model) } });
+          col._stats = run;
+          setFormatted(col.querySelector(".body"), run.content);
+          col.querySelector(".stats").textContent = formatStats(run);
+          lastRun = run;
+        }
+        history = [{ role: "user", content: text }];
+        modelContext = [];
+        persistChat();
+        setStatus("Compare done");
+      } catch (error) {
+        setStatus(error && error.name === "AbortError" ? "Stopped" : String(error), !(error && error.name === "AbortError"));
+      } finally {
+        clearInterval(elapsedTimer);
+        abortController = null;
+        setBusy(false);
+      }
+    }
+
+    function applyPreset(label, prompt, tokens) {
+      if (label === "Long context") {
+        const filler = Array.from({ length: 80 }, (_, i) => "Record " + (i + 1) + ": the quick brown fox jumps over the lazy dog near the lighthouse.").join("\n");
+        promptEl.value = filler + "\n\nSummarize the records above in one sentence.";
+      } else {
+        promptEl.value = prompt;
+      }
+      if (tokens) document.getElementById("numpredict").value = tokens;
+      updatePromptMeta();
+      promptEl.focus();
+    }
+
+    async function ollamaGenerate(model, keepAlive) {
+      let lastError = null;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const response = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            prompt: "",
+            stream: false,
+            keep_alive: keepAlive,
+            options: { num_ctx: contextLimitFor(model) },
+          }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (response.ok && !payload.error) return payload;
+        lastError = new Error(payload.error || ("Generate request failed (" + response.status + ")"));
+        if (!memoryOrContextError(lastError)) throw lastError;
+        const current = contextLimitFor(model);
+        const next = reducedContext(current);
+        if (next >= current) throw lastError;
+        applyReducedContext(model, next);
+      }
+      throw lastError;
+    }
+
+    async function applyHotLoad(nextModel) {
+      if (!hotloadEl.checked) return;
+      try {
+        if (hotModel && hotModel !== nextModel) await ollamaGenerate(hotModel, 0);
+        setStatus("Loading " + nextModel + "…");
+        await ollamaGenerate(nextModel, -1);
+        hotModel = nextModel;
+        await refreshMetrics();
+        setStatus("Hot load ON · " + nextModel);
+      } catch (error) {
+        setStatus(String(error), true);
+      }
+    }
+
+    function renderPresets() {
+      const row = document.getElementById("presets");
+      for (const [label, prompt, tokens] of PRESETS) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "tiny";
+        button.textContent = label;
+        button.addEventListener("click", () => applyPreset(label, prompt, tokens));
+        row.append(button);
+      }
+    }
+
+    function summarize(values) {
+      if (!values.length) return { min: null, avg: null, max: null };
+      return { min: Math.min(...values), max: Math.max(...values), avg: values.reduce((a, b) => a + b, 0) / values.length };
+    }
+
+    async function runBench() {
+      if (!currentModel || busy) return;
+      if (!promptEl.value.trim()) applyPreset("Ping", PRESETS[0][1], PRESETS[0][2]);
+      const text = promptEl.value.trim();
+      const runs = Math.max(1, Math.min(5, Number(fieldValue("benchruns")) || 1));
+      setBusy(true);
+      const rows = [];
+      try {
+        for (let i = 1; i <= runs; i += 1) {
+          const run = await streamChat([{ role: "user", content: text }], {});
+          rows.push(run);
+          lastRun = run;
+          const table = document.createElement("table");
+          table.innerHTML = "<thead><tr><th>Run</th><th>TTFT</th><th>tok/s</th></tr></thead>";
+          const body = document.createElement("tbody");
+          rows.forEach((item, index) => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = "<td>" + (index + 1) + "</td><td>" + (item.ttftS != null ? item.ttftS.toFixed(2) + "s" : "?") + "</td><td>" + (item.genTokS != null ? item.genTokS.toFixed(1) : "?") + "</td>";
+            body.append(tr);
+          });
+          table.append(body);
+          benchBodyEl.replaceChildren(table);
+          benchEl.classList.add("on");
+        }
+        lastBenchText = rows.map((run, index) => [index + 1, run.ttftS, run.genTokS].join(",")).join("\n");
+        setStatus("Bench done");
+      } catch (error) {
+        setStatus(String(error), true);
+      } finally {
+        abortController = null;
+        setBusy(false);
+      }
+    }
+
+    document.getElementById("stage").addEventListener("scroll", () => {
+      stickToBottom = nearBottom();
+    });
+    document.getElementById("sidebartoggle").addEventListener("click", () => {
+      workspaceEl.classList.toggle("sidebar-min");
+      workspaceEl.classList.toggle("sidebar-open");
+    });
+    document.getElementById("newchat").addEventListener("click", newChat);
+    document.getElementById("themebtn").addEventListener("click", cycleTheme);
+    document.getElementById("settingsbtn").addEventListener("click", () => settingsEl.classList.toggle("on"));
+    document.getElementById("comparebtn").addEventListener("click", () => {
+      compareMode = !compareMode;
+      document.getElementById("comparebtn").textContent = compareMode ? "Compare on" : "Compare";
+      setStatus(compareMode ? "Compare mode: send one prompt to the checked models" : currentModel);
+      pickerEl.classList.add("on");
+      renderModelPicker();
+    });
+    modelBtn.addEventListener("click", () => {
+      pickerEl.classList.toggle("on");
+      modelSearchEl.focus();
+      renderModelPicker();
+    });
+    modelSearchEl.addEventListener("input", renderModelPicker);
+    chatSearchEl.addEventListener("input", renderChatList);
+    document.getElementById("paste").addEventListener("click", pasteIntoPrompt);
+    document.getElementById("stop").addEventListener("click", () => { if (abortController) abortController.abort(); });
+    document.getElementById("resetssettings").addEventListener("click", resetSettings);
+    document.getElementById("clearsystem").addEventListener("click", () => { systemEl.value = ""; persistChat(); });
+    document.getElementById("runbench").addEventListener("click", runBench);
+    document.getElementById("copybench").addEventListener("click", () => copyText(lastBenchText, "Copied bench results"));
+    document.getElementById("exportmd").addEventListener("click", () => downloadFile("ollama-chat.md", conversationMarkdown(), "text/markdown"));
+    document.getElementById("exportjson").addEventListener("click", () => downloadFile("ollama-chat.json", JSON.stringify({ model: currentModel, system: systemEl.value, messages: history }, null, 2), "application/json"));
+    systemEl.addEventListener("change", persistChat);
+    hotloadEl.addEventListener("change", () => { if (hotloadEl.checked) applyHotLoad(currentModel); else if (hotModel) ollamaGenerate(hotModel, 0); });
+    for (const id of ["temperature", "topp", "topk", "repeatpenalty", "seed", "numctx", "numpredict", "keepalive"]) {
+      document.getElementById(id).addEventListener("change", saveModelSettings);
+    }
+    thinkEl.addEventListener("change", saveModelSettings);
+    autoSummaryEl.addEventListener("change", () => {
+      localStorage.setItem(STORE.autosummary, autoSummaryEl.checked ? "1" : "0");
+    });
+    formEl.addEventListener("submit", (event) => { event.preventDefault(); sendChat(); });
+    promptEl.addEventListener("input", updatePromptMeta);
+    promptEl.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendChat();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        if (abortController) abortController.abort();
+        pickerEl.classList.remove("on");
+        settingsEl.classList.remove("on");
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "o") { event.preventDefault(); newChat(); }
+      if (event.ctrlKey && event.key.toLowerCase() === "k") { event.preventDefault(); chatSearchEl.focus(); }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "m") { event.preventDefault(); pickerEl.classList.add("on"); modelSearchEl.focus(); }
+      if (event.ctrlKey && event.key === "/") { event.preventDefault(); settingsEl.classList.add("on"); }
+    });
+    document.addEventListener("click", (event) => {
+      if (!pickerEl.contains(event.target) && event.target !== modelBtn && event.target.id !== "comparebtn") pickerEl.classList.remove("on");
+    });
+
+    applyTheme(localStorage.getItem(STORE.theme) || "system");
+    autoSummaryEl.checked = localStorage.getItem(STORE.autosummary) !== "0";
+    chats = loadJson(STORE.chats, []);
+    currentId = localStorage.getItem(STORE.current);
+    renderPresets();
+    updatePromptMeta();
+    if (currentId && chats.some((chat) => chat.id === currentId)) openChat(currentId);
+    else newChat();
+    loadModels().catch((error) => {
+      connDotEl.className = "dot off";
+      setStatus(String(error), true);
+    });
+    refreshMetrics();
+    setInterval(refreshMetrics, 2000);
+    promptEl.focus();
+  </script>
+</body>
+</html>
