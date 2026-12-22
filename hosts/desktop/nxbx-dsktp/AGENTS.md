@@ -19,6 +19,7 @@ Active NixOS configuration for the primary desktop host (`nxbx-dsktp`). Own flak
 - This host is local; remote-connect rules in repo-root `AGENTS.md` still apply if work reaches other machines from here
 - **LLM model storage:** keep weights, GGUF blobs, Ollama models, and HF/engine caches under `/data/llm/` (spacious HDD). Do not put large model trees on the NVMe root (`/`). Ollama: `services.ollama.home` / `models` → `/data/llm/ollama` (and `…/models`)
 - **Fleet mesh:** `fleet-mesh.nix` — WireGuard `10.66.0.3` + Ollama for `personal`/`corporate`. Port 11434 is open on `wg0` and the home LAN interface `wlp73s0`. Private key `/home/adam/.config/fleet-wireguard/wg0-private` (from fleet `secrets/wireguard/nxbx-dsktp.key`); never commit it here
+- **sops:** `sops.nix` decrypts with `/etc/ssh/ssh_host_ed25519_key`. Encrypted files live in `secrets/*.yaml` and may be committed. Edit with root `nix develop -c sops hosts/desktop/nxbx-dsktp/secrets/<file>.yaml`. User age private key is `~/.config/sops/age/keys.txt` (never commit)
 - **dGPU stability baseline:** RX 7900 XTX stays the desktop GPU. Kernel: `amdgpu.gpu_recovery=1`, `runpm=0`, `lockup_timeout=10000`, `aspm=0`, `ppfeaturemask=0xfffd3fff` (GFXOFF/stutter/overdrive off). `hardware.amdgpu.overdrive.enable = false`. Ollama service: `OLLAMA_KEEP_ALIVE=2m`, `OLLAMA_CONTEXT_LENGTH=1048576` (each model clamps to its trained context), `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`. Kernel param changes need a reboot after switch
 
 ## Work Guidance

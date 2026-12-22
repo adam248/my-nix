@@ -10,6 +10,10 @@ hash
 .env
 .env.*
 credentials.json
+*.credentials
+**/.config/cifs/**
+hosts/desktop/nxbx-dsktp/secrets/*.dec.yaml
+hosts/desktop/nxbx-dsktp/secrets/*.unencrypted.yaml
 
 # Live pull of nyx /etc/nixos (may contain secrets) — keep README only
 hosts/servers/nyx/from-server/**

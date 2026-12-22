@@ -59,6 +59,7 @@ in
   imports = [ 
       ./hardware-configuration.nix # Include the results of the hardware scan.
       ./fleet-mesh.nix # WireGuard 10.66.0.3 + Ollama for personal/corporate
+      ./sops.nix # sops-nix decrypt via SSH host key
       #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];

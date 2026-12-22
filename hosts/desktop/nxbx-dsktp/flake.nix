@@ -5,9 +5,12 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
     nixpkgs-unstable.url = "github:nixos/nixpkgs?ref=nixos-unstable";
+
+    sops-nix.url = "github:Mic92/sops-nix";
+    sops-nix.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = { self, nixpkgs, nixpkgs-unstable, ... }:
+  outputs = { self, nixpkgs, nixpkgs-unstable, sops-nix, ... }:
   {
     nixosConfigurations.nixos =
       nixpkgs.lib.nixosSystem {
@@ -21,6 +24,7 @@
         };
 
         modules = [
+          sops-nix.nixosModules.sops
           ./configuration.nix
         ];
       };

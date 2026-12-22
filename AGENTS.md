@@ -23,7 +23,7 @@ This is **not** a public application product headed to 1.0.0. Readiness Versioni
 - Toolchains and agent tools come from Nix. Prefer root `nix develop` for `git-bug` and related tooling; do not `apt` / `brew` / host `pip` / `curl | sh` / `nix-env -i`
 - Host rebuilds use that host’s flake (for example `sudo nixos-rebuild switch --flake ./hosts/desktop/nxbx-dsktp#nixos`). Root `flake.nix` also exposes older `nixosConfigurations` and the shared **devShell**
 - **Remote connect scripts are human-run only.** Agents must not execute scripts (or ad-hoc `ssh` / `rsync` / `scp` / remote `nixos-rebuild`) that reach other machines. Prepare the exact command and let the human run it in their own terminal (SSH/sudo prompts need a real TTY). Applies to laptop pull/push, nyx transfer/pull, and any future host deploy tooling
-- Secrets must not be committed. Prefer gitignore patterns and out-of-tree secrets; treat tracked credentials as a defect (git-bug)
+- Secrets must not be committed in plaintext. Prefer gitignore patterns and out-of-tree secrets; treat tracked plaintext credentials as a defect (git-bug). Encrypted sops files (`.sops.yaml` recipients + `secrets/*.yaml`) may be committed
 - Atomic git: one logical change per commit; path-scoped staging
 - Issues and investigation history: git-bug only — not GitHub Issues, not `issues/*.md`
 - git-bug cheat sheet (this flake’s version): list `git bug bug status:open`; new `git bug bug new -t "…" -m "…"`; show `git bug bug show <id>`; comment `git bug bug comment new <id> -m "…"`; labels `git bug bug label new <id> <label>`; close `git bug bug status close <id>`

@@ -68,6 +68,9 @@
           git
           git-bug
           nixfmt
+          sops
+          age
+          ssh-to-age
         ];
       };
     };

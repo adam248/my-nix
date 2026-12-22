@@ -1,0 +1,13 @@
+# Recipients:
+# - nxbx-dsktp user age key (~/.config/sops/age/keys.txt) for editing
+# - nxbx-dsktp SSH host key, converted to age, for activation decrypt
+keys:
+  - &adam_nxbx_dsktp age165rafkf3s00lxtcw3suntyaev58v84wyxfg9d8r5e92l4cgr2uls2mn4c8
+  - &nxbx_dsktp_host age1ak5fwgjyx54q3e9kwxdgzz8aajxmkuwuqzd2ckafmcqm0ga23vls9h378x
+
+creation_rules:
+  - path_regex: hosts/desktop/nxbx-dsktp/secrets/[^/]+\.yaml$
+    key_groups:
+      - age:
+          - *adam_nxbx_dsktp
+          - *nxbx_dsktp_host
