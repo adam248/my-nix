@@ -13,6 +13,7 @@ let
   meshIp = "10.66.0.3";
   listenPort = 51820;
   ollamaPort = 11434;
+  ollamaBackendPort = 11435;
   # Prefer /root/wg0-private when installed; home path works without interactive sudo.
   privateKeyFile = "/home/adam/.config/fleet-wireguard/wg0-private";
 in
@@ -45,8 +46,11 @@ in
     ];
   };
 
-  # Ollama stays on 11434 for the fleet mesh and home LAN until the audit proxy lands.
+  # Backend stays on localhost. Public 11434 is the audit proxy in ollama-audit.nix.
+  # Local `ollama` CLI keeps talking to 127.0.0.1:11434 and is logged too.
   services.ollama = {
+    host = "127.0.0.1";
+    port = ollamaBackendPort;
     openFirewall = lib.mkForce false;
     # Service env only — desktop environment.variables would not reach ollama.service.
     # Default context is each model's capacity (Ollama clamps to the trained length).

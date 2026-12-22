@@ -59,6 +59,7 @@ in
   imports = [ 
       ./hardware-configuration.nix # Include the results of the hardware scan.
       ./fleet-mesh.nix # WireGuard 10.66.0.3 + Ollama for personal/corporate
+      ./ollama-audit.nix # Log every Ollama request/response on public 11434
       ./sops.nix # sops-nix decrypt via SSH host key
       #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
@@ -195,6 +196,7 @@ in
     "d /data/llm 0755 root root -"
     "d /data/llm/ollama 0755 ollama ollama -"
     "d /data/llm/ollama/models 0755 ollama ollama -"
+    "d /data/llm/ollama/audit 0750 ollama-audit ollama-audit -"
     "d /mnt/villa-bak 0755 root root -"
   ];
 
@@ -271,6 +273,10 @@ in
       group = "ollama";
       home = "/data/llm/ollama";
       models = "/data/llm/ollama/models";
+      # Local backend only. Public 11434 is the audit proxy (see ollama-audit.nix).
+      host = "127.0.0.1";
+      port = 11435;
+      openFirewall = false;
       # loadModels not available in 24.05
       #loadModels = [
       #  "llama3.2:3b"   # 2.0 GB
