@@ -62,6 +62,7 @@ in
       ./ollama-audit.nix # Log every Ollama request/response on public 11434
       ./ollama-chat.nix # Local chat UI for testing installed Ollama models
       ./sops.nix # sops-nix decrypt via SSH host key
+      ./corp-projects.nix # CIFS //10.66.0.2/corp-projects on the fleet mesh
       #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
