@@ -12,6 +12,8 @@ Shared modules live beside `jan-os/` and `mike-os/` (e.g. `flatpak-auto-update.n
 ./hosts/laptop/push-to-devices.sh mike-os --test # one host, test generation only
 ./hosts/laptop/pull-flatpak-logs.sh              # journal/status → */from-device/logs/
 ./hosts/laptop/pull-flatpak-logs.sh --since today
+./hosts/laptop/probe-mike-os-power.sh            # mike-os AC/mains sysfs dump (hibernation guard)
+./hosts/laptop/probe-mike-os-power.sh --save     # also → mike-os/from-device/power-probe.txt
 ```
 
 Snapshots land in `jan-os/from-device/` and `mike-os/from-device/` (gitignored except README). Flatpak logs go under `from-device/logs/` (plus `logs/archive/<timestamp>/`). Override with `JAN_HOST` / `MIKE_HOST` if needed. Push keeps live `hardware-configuration.nix`.
@@ -42,3 +44,7 @@ journalctl -t flatpak-auto-update --since today
 ```
 
 Discover’s “failed to import JCat stream: too many items in array, limit was 100” is an **fwupd** firmware/metadata issue, not Flatpak; Flatpak updates can still succeed.
+
+## mike-os power
+
+See `mike-os/README.md`. Hibernate on AC is refused by `deny-hibernate-on-ac`; battery lid still uses suspend-then-hibernate.

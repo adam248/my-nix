@@ -8,7 +8,7 @@ NixOS configs for family laptops (`jan-os`, `mike-os`) and shared modules used b
 
 - Hosts: `jan-os/`, `mike-os/`
 - Shared modules next to those dirs (e.g. `flatpak-auto-update.nix`); each host dir has a symlink (`./flatpak-auto-update.nix`) for flat `/etc/nixos` deploys
-- Live-pull / push / log tooling: `pull-from-devices.sh`, `push-to-devices.sh`, `pull-flatpak-logs.sh`; snapshots + logs in each host’s `from-device/` (gitignored except README)
+- Live-pull / push / log / power-probe tooling: `pull-from-devices.sh`, `push-to-devices.sh`, `pull-flatpak-logs.sh`, `probe-mike-os-power.sh`; snapshots + logs in each host’s `from-device/` (gitignored except README)
 - Parent: repo-root `AGENTS.md`
 
 ## Local Contracts
@@ -19,7 +19,8 @@ NixOS configs for family laptops (`jan-os`, `mike-os`) and shared modules used b
 - Laptop pull/push require same WiFi as the laptop (`NETGEAR10` vs `NETGEAR53` are separate subnets); scripts skip unreachable hosts
 - `push-to-devices.sh` does not overwrite live `hardware-configuration.nix`
 - Both hosts: OpenSSH key-only for `adam`; primary users are not in `disk`
-- **Agents never run** `pull-from-devices.sh`, `push-to-devices.sh`, `pull-flatpak-logs.sh`, or other SSH/rsync to the laptops — give the human the command; they run it in their own terminal
+- mike-os: hibernate blocked on AC via `deny-hibernate-on-ac` (see `mike-os/README.md`); probe with `./probe-mike-os-power.sh`
+- **Agents never run** `pull-from-devices.sh`, `push-to-devices.sh`, `pull-flatpak-logs.sh`, `probe-mike-os-power.sh`, or other SSH/rsync to the laptops — give the human the command; they run it in their own terminal
 
 ## Work Guidance
 
@@ -32,7 +33,7 @@ NixOS configs for family laptops (`jan-os`, `mike-os`) and shared modules used b
 
 - Host-specific: build/switch that host’s flake or channel config as usual
 - After changing a shared module, rebuild both laptops that import it (human runs push/rebuild)
-- Human: `./pull-from-devices.sh` / `./push-to-devices.sh` / `./pull-flatpak-logs.sh` (or `jan-os` / `mike-os` alone); override `JAN_HOST` / `MIKE_HOST` if needed
+- Human: `./pull-from-devices.sh` / `./push-to-devices.sh` / `./pull-flatpak-logs.sh` / `./probe-mike-os-power.sh` (or `jan-os` / `mike-os` alone); override `JAN_HOST` / `MIKE_HOST` if needed
 
 ## Child DOX Index
 

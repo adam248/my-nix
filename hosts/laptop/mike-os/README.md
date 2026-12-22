@@ -18,3 +18,18 @@ SSH: key-only for `adam` (password auth disabled). From this desktop:
 ```shell
 ssh -o PreferredAuthentications=publickey adam@192.168.1.215
 ```
+
+## Power / sleep
+
+- Battery lid: `suspend-then-hibernate` (hibernate after ~2h)
+- AC lid: `suspend` only
+- Docked lid: `ignore`
+- Hibernate while plugged in is blocked by `deny-hibernate-on-ac` (`ExecStartPre` on `systemd-hibernate` / `systemd-hybrid-sleep`)
+
+Probe AC sysfs / dry-run the guard:
+
+```shell
+./hosts/laptop/probe-mike-os-power.sh
+```
+
+Note: `systemctl hibernate` may still print a wall “will hibernate now” message before the guard runs; check that the machine stays up / `journalctl -u systemd-hibernate.service`.

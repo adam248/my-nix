@@ -10,6 +10,32 @@
 
 { config, pkgs, ... }:
 
+let
+  # Refuse hibernate/hybrid-sleep while plugged in.
+  # Match any non-Battery supply with online=1 (Mains, USB-C PD, ADP*, etc.).
+  denyHibernateOnAc = pkgs.writeShellScript "deny-hibernate-on-ac" ''
+    set -eu
+    shopt -s nullglob
+    for psy in /sys/class/power_supply/*; do
+      [ -d "$psy" ] || continue
+      [ -f "$psy/online" ] || continue
+      if [ ! -f "$psy/type" ]; then
+        continue
+      fi
+      typ="$(tr -d '\n' < "$psy/type")"
+      if [ "$typ" = "Battery" ]; then
+        continue
+      fi
+      online="$(tr -d '\n' < "$psy/online")"
+      if [ "$online" = "1" ]; then
+        echo "deny-hibernate-on-ac: plugged in via $psy (type=$typ) — refusing hibernate" >&2
+        exit 1
+      fi
+    done
+    echo "deny-hibernate-on-ac: on battery — allowing hibernate" >&2
+    exit 0
+  '';
+in
 {
   imports = [
     ./hardware-configuration.nix
@@ -58,15 +84,26 @@
   services.throttled.enable = true;
 
   services.logind.settings.Login = {
-    # suspend-then-hibernate needs swap >= RAM (check: free -h && swapon --show)
+    # Battery: suspend, then hibernate after HibernateDelaySec (needs swap >= RAM)
     HandleLidSwitch = "suspend-then-hibernate";
-    HandleLidSwitchExternalPower = "suspend"; # use "ignore" if often docked with lid closed
-    # HandleLidSwitchDocked = "ignore";       # uncomment when using a dock / external monitor
+    # On AC: suspend only — never hibernate via lid
+    HandleLidSwitchExternalPower = "suspend";
+    # Docked (external display): ignore lid so closing the Yoga lid does not sleep
+    HandleLidSwitchDocked = "ignore";
   };
 
+  # Only applies to suspend-then-hibernate (battery lid path)
   systemd.sleep.settings.Sleep.HibernateDelaySec = "2h";
 
-  # KDE: System Settings → Power Management — match lid policy to logind above
+  # Block hibernate while plugged in (git-bug f2b11b1).
+  # Probe: AC is type=Mains online=1. Dry-run on PATH works, but a sandboxed
+  # ExecStartPre could not see /sys/class/power_supply (empty → exit 0 → allowed).
+  # Prefix "+" = run ExecStartPre with full privileges / ignore unit sandboxing.
+  # Do not use environment.etc for these drop-ins (etc builder Permission denied).
+  systemd.services.systemd-hibernate.serviceConfig.ExecStartPre = [ "+${denyHibernateOnAc}" ];
+  systemd.services.systemd-hybrid-sleep.serviceConfig.ExecStartPre = [ "+${denyHibernateOnAc}" ];
+
+  # KDE: System Settings → Power Management — prefer Suspend on AC, not Hibernate
 
   # --- Locale ---
   time.timeZone = "Australia/Perth";
@@ -178,6 +215,9 @@
   nixpkgs.config.allowUnfree = true;
 
   environment.systemPackages = with pkgs; [
+    (pkgs.writeShellScriptBin "deny-hibernate-on-ac" ''
+      exec ${denyHibernateOnAc}
+    '')
     ffmpeg
     kdePackages.ark
     kdePackages.discover
