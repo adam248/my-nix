@@ -17,12 +17,15 @@ Active NixOS configuration for the primary desktop host (`nxbx-dsktp`). Own flak
 - AllowUnfree and unstable packages are intentional via `specialArgs.unstable` where declared
 - Do not commit new secrets, private keys, or plaintext passwords here
 - This host is local; remote-connect rules in repo-root `AGENTS.md` still apply if work reaches other machines from here
-- **dGPU stability baseline:** RX 7900 XTX stays the desktop GPU. Kernel: `amdgpu.gpu_recovery=1`, `runpm=0`, `lockup_timeout=10000`, `aspm=0`, `ppfeaturemask=0xfffd3fff` (GFXOFF/stutter/overdrive off). `hardware.amdgpu.overdrive.enable = false`. Kernel param changes need a reboot after switch
+- **LLM model storage:** keep weights, GGUF blobs, Ollama models, and HF/engine caches under `/data/llm/` (spacious HDD). Do not put large model trees on the NVMe root (`/`). Ollama: `services.ollama.home` / `models` → `/data/llm/ollama` (and `…/models`)
+- **Fleet mesh:** `fleet-mesh.nix` — WireGuard `10.66.0.3` + Ollama for `personal`/`corporate`. Port 11434 is open on `wg0` and the home LAN interface `wlp73s0`. Private key `/home/adam/.config/fleet-wireguard/wg0-private` (from fleet `secrets/wireguard/nxbx-dsktp.key`); never commit it here
+- **dGPU stability baseline:** RX 7900 XTX stays the desktop GPU. Kernel: `amdgpu.gpu_recovery=1`, `runpm=0`, `lockup_timeout=10000`, `aspm=0`, `ppfeaturemask=0xfffd3fff` (GFXOFF/stutter/overdrive off). `hardware.amdgpu.overdrive.enable = false`. Ollama service: `OLLAMA_KEEP_ALIVE=2m`, `OLLAMA_CONTEXT_LENGTH=1048576` (each model clamps to its trained context), `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q8_0`. Kernel param changes need a reboot after switch
 
 ## Work Guidance
 
 - Prefer additive modules over growing `configuration.nix` without bound
 - Keep host-specific networking, services, and hardware decisions documented in-module comments when non-obvious
+- New LLM runtimes on this host should default their model/cache dirs under `/data/llm/`
 - Real defects / rebuild blockers → git-bug at repo root
 
 ## Verification

@@ -58,6 +58,7 @@ in
 
   imports = [ 
       ./hardware-configuration.nix # Include the results of the hardware scan.
+      ./fleet-mesh.nix # WireGuard 10.66.0.3 + Ollama for personal/corporate
       #./pxe-netboot.nix # PXE/iPXE netboot (disabled; never got client boot working)
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
@@ -190,6 +191,9 @@ in
     "L+    /opt/rocm   -    -    -     -    ${rocmEnv}"
     "d /data/backups 0750 adam users -"
     "d /data/backups/villa 0750 adam users -"
+    "d /data/llm 0755 root root -"
+    "d /data/llm/ollama 0755 ollama ollama -"
+    "d /data/llm/ollama/models 0755 ollama ollama -"
     "d /mnt/villa-bak 0755 root root -"
   ];
 
@@ -261,14 +265,22 @@ in
 
     ollama = {
       enable = true;
+      # LLM weights live on /data (see AGENTS.md). Static user so tmpfiles can own the tree.
+      user = "ollama";
+      group = "ollama";
+      home = "/data/llm/ollama";
+      models = "/data/llm/ollama/models";
       # loadModels not available in 24.05
-      #loadModels = [ 
+      #loadModels = [
       #  "llama3.2:3b"   # 2.0 GB
       #  "mistral:7b"        # 4.1 GB
       #  "llama3:8b"         # 4.7 GB
       #  "deepseek-r1:7b"    # 4.7 GB
       #];
-      package = pkgs.ollama-vulkan; # or ollama-rocm
+      # Qwen4 needs ≥0.40.21; nixos-26.05 is still too old — take from unstable.
+      # Trying ROCm (AMD) vs prior Vulkan for decode speed on 7900 XTX; revert to
+      # unstable.ollama-vulkan if ROCm mis-detects or is slower.
+      package = unstable.ollama-rocm;
       ### vulkan = generic GPU, rocm = AMD
     };
 
@@ -421,6 +433,10 @@ in
       '');
       };
   };
+
+  # Ollama models on /data — wait for the HDD mount before starting.
+  # CPU/IO idle priority: see fleet-mesh.nix (Nice=19, idle sched, low weights).
+  systemd.services.ollama.unitConfig.RequiresMountsFor = [ "/data/llm/ollama" ];
 
   # Warm dGPU after a cold power-on — crashes were happening when the die was still cold.
   # - restartIfChanged/stopIfChanged = false: nixos-rebuild must NOT restart this oneshot
