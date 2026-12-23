@@ -10,6 +10,63 @@
 let
   lanIf = "wlp73s0";
   wivrnPort = 9757;
+  wivrnRuntime = "/run/current-system/sw/share/openxr/1/openxr_wivrn.json";
+  usbSink = "alsa_output.usb-Generic_USB_Audio-00.HiFi__Speaker__sink";
+  usbSource = "alsa_input.usb-Generic_USB_Audio-00.HiFi__Mic2__source";
+  audioWatch = pkgs.writeShellApplication {
+    name = "quest-vr-audio";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.wireplumber
+    ];
+    text = ''
+      node_id() {
+        local want="$1" id info name
+        while read -r id; do
+          info="$(wpctl inspect "$id" 2>/dev/null || true)"
+          # Client objects can echo a child node.name; only Node ids are valid.
+          if ! printf '%s\n' "$info" | grep -q 'type PipeWire:Interface:Node'; then
+            continue
+          fi
+          name="$(printf '%s\n' "$info" | awk -F' = ' '/node\.name/ { gsub(/"/, "", $2); print $2; exit }')"
+          if [ "$name" = "$want" ]; then
+            printf '%s\n' "$id"
+            return 0
+          fi
+        done < <(wpctl status | awk 'match($0, /(^|[[:space:]*])([0-9]+)\./, a) { print a[2] }')
+        return 1
+      }
+
+      set_default_name() {
+        local name="$1" id
+        id="$(node_id "$name" || true)"
+        if [ -n "$id" ]; then
+          wpctl set-default "$id" || true
+        fi
+      }
+
+      headset_audio=0
+      while true; do
+        if node_id wivrn.sink >/dev/null; then
+          if [ "$headset_audio" -eq 0 ]; then
+            set_default_name wivrn.sink
+            # Keep the USB mic. The Quest mic has a higher session priority
+            # and otherwise becomes the default source, which starts a
+            # reverse audio stream on the same Wi-Fi as the VR video.
+            set_default_name ${usbSource}
+            headset_audio=1
+          fi
+        elif [ "$headset_audio" -eq 1 ]; then
+          set_default_name ${usbSink}
+          set_default_name ${usbSource}
+          headset_audio=0
+        fi
+        sleep 2
+      done
+    '';
+  };
 in
 {
   services.wivrn = {
@@ -18,6 +75,9 @@ in
     autoStart = true;
     highPriority = true;
   };
+
+  # Desktop VR latency suffers when the AX210 sleeps between packets.
+  networking.networkmanager.wifi.powersave = false;
 
   # WiVRn enables Avahi for headset discovery. Keep mDNS off the default
   # chain so public IPv6 on this NIC is not a global open of 5353.
@@ -43,9 +103,32 @@ in
       "wivrn.service"
     ];
     wantedBy = [ "graphical-session.target" ];
+    environment = {
+      # SteamVR's runtime fails to load in this service (missing libGL).
+      # Pin WayVR to WiVRn so login does not depend on the leftover
+      # ~/.config/openxr active_runtime.json from SteamVR.
+      XR_RUNTIME_JSON = wivrnRuntime;
+    };
     serviceConfig = {
-      ExecStart = "${lib.getExe pkgs.wayvr} --openxr --show --replace";
-      # 26.2.1 exits if WiVRn is not up yet; keep retrying until the headset session exists.
+      ExecStart = "${lib.getExe pkgs.wayvr} --openxr --show --replace --wait";
+      # --wait keeps WayVR alive until the OpenXR runtime is up; Restart covers crashes.
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
+
+  # WiVRn creates the headset speaker on connect. Switch playback to it,
+  # then restore the USB speakers when the headset disconnects.
+  systemd.user.services.quest-vr-audio = {
+    description = "Switch desktop audio to the Quest WiVRn sink while connected";
+    after = [
+      "pipewire.service"
+      "wireplumber.service"
+      "wivrn.service"
+    ];
+    wantedBy = [ "default.target" ];
+    serviceConfig = {
+      ExecStart = lib.getExe audioWatch;
       Restart = "always";
       RestartSec = 2;
     };
