@@ -69,14 +69,11 @@ in
       #./nordvpn.nix # Include custom NordVPN CLI derivation
     ];
 
-  nixpkgs.overlays = [
-    # OpenBLAS checks are slow here and can fail when the test suite mis-detects CPU.
-    (final: prev: {
-      openblas = prev.openblas.overrideAttrs (_: {
-        doCheck = false;
-      });
-    })
-  ];
+  # Do not overlay openblas (including doCheck = false). That changes the
+  # OpenBLAS derivation hash, which cascades through numpy/libcamera into
+  # pipewire, ffmpeg, and qtwebengine, so Plasma rebuilds compile Chromium
+  # instead of substituting the official 26.11 cache build. Stock OpenBLAS
+  # is on cache.nixos.org, so its test suite does not run on this machine.
 
   # Latest kernel, compiled for this machine's CPU (CONFIG_X86_NATIVE_CPU).
   # Scoped to boot.kernelPackages only so userspace packages keep matching

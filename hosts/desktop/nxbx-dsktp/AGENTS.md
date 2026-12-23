@@ -15,6 +15,7 @@ Active NixOS configuration for the primary desktop host (`nxbx-dsktp`). Own flak
 
 - Rebuild with this directory’s flake, not the legacy root `nixosConfigurations.desktop` path, unless intentionally migrating
 - System nixpkgs pin is `nixos-26.11`. Packages already taken from `nixpkgs-unstable` stay on unstable
+- Do not overlay `openblas` (including `doCheck = false`). That hash change cascades into pipewire, ffmpeg, and qtwebengine and forces a local Chromium compile. Stock 26.11 QtWebEngine must substitute from cache.nixos.org
 - AllowUnfree and unstable packages are intentional via `specialArgs.unstable` where declared
 - Do not commit new secrets, private keys, or plaintext passwords here
 - This host is local; remote-connect rules in repo-root `AGENTS.md` still apply if work reaches other machines from here
