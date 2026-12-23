@@ -6,7 +6,9 @@
 # Quest 3 desktop remote: WiVRn streams OpenXR to the headset, WayVR shows
 # the Plasma screens as overlays. Ports stay on the home LAN Wi-Fi only.
 # Wave 1 is connect + see the current monitors. Extra virtual monitors
-# (Prostir) and PCVR game launch wrappers are later waves.
+# (Prostir) stay later. Steam PCVR on this host uses WiVRn + xrizer, not
+# SteamVR / Steam Link: pressure-vessel must import the WiVRn OpenXR
+# runtime and reach $XDG_RUNTIME_DIR/wivrn/comp_ipc.
 let
   lanIf = "wlp73s0";
   wivrnPort = 9757;
@@ -67,6 +69,26 @@ let
       done
     '';
   };
+  # SteamVR rewrites ~/.config/openxr/1/active_runtime.json to vrclient.so.
+  # Host OpenXR apps cannot load that library (missing libGL outside Steam).
+  # Keep the user runtime on WiVRn so Steam, Proton, and desktop tools agree.
+  openxrWatch = pkgs.writeShellApplication {
+    name = "quest-vr-openxr";
+    runtimeInputs = [
+      pkgs.coreutils
+    ];
+    text = ''
+      runtime_dir="''${XDG_CONFIG_HOME:-$HOME/.config}/openxr/1"
+      runtime_file="$runtime_dir/active_runtime.json"
+      mkdir -p "$runtime_dir"
+      while true; do
+        if [ ! -L "$runtime_file" ] || [ "$(readlink "$runtime_file")" != "${wivrnRuntime}" ]; then
+          ln -sfn "${wivrnRuntime}" "$runtime_file"
+        fi
+        sleep 2
+      done
+    '';
+  };
 in
 {
   services.wivrn = {
@@ -74,7 +96,11 @@ in
     openFirewall = false;
     autoStart = true;
     highPriority = true;
+    steam.importOXRRuntimes = true;
   };
+
+  # Host OpenXR clients (and a freshly logged-in session) should use WiVRn.
+  environment.sessionVariables.XR_RUNTIME_JSON = wivrnRuntime;
 
   # Desktop VR latency suffers when the AX210 sleeps between packets.
   networking.networkmanager.wifi.powersave = false;
@@ -94,6 +120,7 @@ in
   environment.systemPackages = [
     pkgs.wayvr
     pkgs.android-tools
+    pkgs.xrizer
   ];
 
   # Quest 3 currently enumerates as 2833:5010 with Oculus vendor interfaces,
@@ -122,6 +149,17 @@ in
     serviceConfig = {
       ExecStart = "${lib.getExe pkgs.wayvr} --openxr --show --replace --wait";
       # --wait keeps WayVR alive until the OpenXR runtime is up; Restart covers crashes.
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
+
+  systemd.user.services.quest-vr-openxr = {
+    description = "Keep the user OpenXR runtime pinned to WiVRn";
+    after = [ "wivrn.service" ];
+    wantedBy = [ "default.target" ];
+    serviceConfig = {
+      ExecStart = lib.getExe openxrWatch;
       Restart = "always";
       RestartSec = 2;
     };

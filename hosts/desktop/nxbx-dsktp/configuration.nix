@@ -550,6 +550,12 @@ in
     remotePlay.openFirewall = true;
     package = pkgs.steam.override {
       extraPkgs = ps: with ps; [pango harfbuzz libthai];
+      # extraEnv quotes values, so $XDG_RUNTIME_DIR would stay literal.
+      # extraProfile is raw shell and expands at Steam start.
+      extraProfile = ''
+        export PRESSURE_VESSEL_IMPORT_OPENXR_1_RUNTIMES=1
+        export PRESSURE_VESSEL_FILESYSTEMS_RW="$XDG_RUNTIME_DIR/wivrn/comp_ipc"
+      '';
     };
   };
 
@@ -640,10 +646,9 @@ in
   # Enable XBox xbox controllers
   hardware.xpadneo.enable = true;
 
-  # Enable Monado VR OpenXR runtime
-  services.monado = {
-    enable = true;
-  };
+  # WiVRn ships its own Monado compositor. A second monado.socket made
+  # Steam/OpenXR discovery compete with the Quest runtime.
+  services.monado.enable = false;
 
   # Enable ZSA Moonlander udev rules and such
   hardware.keyboard.zsa.enable = true;
