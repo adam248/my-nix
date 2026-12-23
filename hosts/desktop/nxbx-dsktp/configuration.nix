@@ -639,8 +639,6 @@ in
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    # If you want to use JACK applications, uncomment this
-    jack.enable = true;
   };
 
   # Enable XBox xbox controllers
@@ -793,6 +791,8 @@ in
   # Available to all users (including root)
   environment.systemPackages = with pkgs; [
     #easyeffects # audio effects for pipewire audio
+    # JACK apps: run `pw-jack <app>`. Global pipewire.jack.enable is deprecated.
+    pipewire.jack
 
     appimage-run
 
