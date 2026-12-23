@@ -964,9 +964,10 @@ in
   nix.settings.auto-optimise-store = true;
 
   nix.settings = {
-    # Keep builds memory-safe: one derivation, one core at a time.
+    # Half of the 7950X (16 cores / 32 threads). One job with 16 cores so the
+    # local native-CPU kernel and other cache-miss compiles get every thread.
     max-jobs = 1;
-    cores = 1;
+    cores = 16;
     # Add third-party cache without disabling the default cache.nixos.org.
     extra-substituters = [ "https://nix-community.cachix.org" "https://nix-citizen.cachix.org" ];
     extra-trusted-public-keys = [ "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=" "nix-citizen.cachix.org-1:lPMkWc2X8XD4/7YPEEwXKKBg+SVbYTVrAaLA2wQTKCo=" ];
@@ -978,9 +979,10 @@ in
   # nixpkgs.hostPlatform.gcc.arch because that changes hashes and would force a
   # full local rebuild of the system instead of optimizing incidental builds.
   nix.envVars = {
-    NIX_CFLAGS_COMPILE = "-march=znver4 -mtune=znver4";
-    NIX_CXXFLAGS_COMPILE = "-march=znver4 -mtune=znver4";
-    RUSTFLAGS = "-C target-cpu=znver4";
+    NIX_CFLAGS_COMPILE = "-march=znver4 -mtune=znver4 -O2";
+    NIX_CXXFLAGS_COMPILE = "-march=znver4 -mtune=znver4 -O2";
+    RUSTFLAGS = "-C target-cpu=znver4 -C opt-level=2";
+    GOAMD64 = "v4";
   };
 
   # Automate Nix garbage collection
