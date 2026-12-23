@@ -91,7 +91,17 @@ in
     ];
   };
 
-  environment.systemPackages = [ pkgs.wayvr ];
+  environment.systemPackages = [
+    pkgs.wayvr
+    pkgs.android-tools
+  ];
+
+  # Quest 3 currently enumerates as 2833:5010 with Oculus vendor interfaces,
+  # not the generic Android ff/42 ADB interface. Tag the headset for the
+  # logged-in user so adb can open it after USB debugging is enabled.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="usb", ATTR{idVendor}=="2833", TAG+="uaccess"
+  '';
 
   # Start WayVR with the Plasma session and wait for WiVRn. Launching it
   # from the WiVRn app list has failed to show screens on some hosts.
