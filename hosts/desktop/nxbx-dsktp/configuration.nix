@@ -276,7 +276,7 @@ in
       user = "ollama";
       group = "ollama";
       home = "/data/llm/ollama";
-      models = "/data/llm/ollama/models";
+      modelsDir = "/data/llm/ollama/models";
       # Local backend only. Public 11434 is the audit proxy (see ollama-audit.nix).
       host = "127.0.0.1";
       port = 11435;
@@ -288,7 +288,7 @@ in
       #  "llama3:8b"         # 4.7 GB
       #  "deepseek-r1:7b"    # 4.7 GB
       #];
-      # Qwen4 needs ≥0.40.21; nixos-26.05 is still too old — take from unstable.
+      # Qwen4 needs ≥0.40.21; keep Ollama on unstable with the other unstable packages.
       # Trying ROCm (AMD) vs prior Vulkan for decode speed on 7900 XTX; revert to
       # unstable.ollama-vulkan if ROCm mis-detects or is slower.
       package = unstable.ollama-rocm;
@@ -661,11 +661,9 @@ in
   environment.localBinInPath = true;
 
   # Enable longer logs
-  services.journald = {
-    storage = "persistent";
-    extraConfig = ''
-      SystemMaxUse=500M
-      '';
+  services.journald.settings.Journal = {
+    Storage = "persistent";
+    SystemMaxUse = "500M";
   };
 
   # Define a user account. Don't forget to set a password with ‘passwd’.
